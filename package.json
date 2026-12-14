@@ -1,0 +1,34 @@
+{
+  "name": "gendigital-smart-inventory",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test tests/unit/*.test.mjs tests/integration/*.test.mjs",
+    "license:dev": "wrangler dev --config workers/license-api/wrangler.toml --local",
+    "license:migrate:local": "wrangler d1 migrations apply gendigital-license --local --config workers/license-api/wrangler.toml",
+    "license:migrate:remote": "wrangler d1 migrations apply gendigital-license --remote --config workers/license-api/wrangler.toml",
+    "license:deploy": "wrangler deploy --config workers/license-api/wrangler.toml",
+    "license:admin-seed": "node workers/license-api/scripts/create-admin.mjs",
+    "test:license": "node workers/license-api/scripts/smoke-test.mjs"
+  },
+  "dependencies": {
+    "@fontsource/inter": "^5.2.6",
+    "@fontsource/plus-jakarta-sans": "^5.2.6",
+    "dexie": "^4.0.11",
+    "jsbarcode": "^3.12.3",
+    "jszip": "^3.10.2",
+    "papaparse": "^5.7.1",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.11",
+    "tailwindcss": "^4.1.11",
+    "vite": "^6.3.5",
+    "vite-plugin-pwa": "^0.21.1",
+    "wrangler": "^4.172.1"
+  }
+}

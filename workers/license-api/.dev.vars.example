@@ -1,0 +1,3 @@
+ADMIN_SESSION_SECRET=replace-with-at-least-32-random-characters
+LICENSE_SIGNING_PRIVATE_KEY=base64-encoded-pkcs8-private-key
+LICENSE_SIGNING_PUBLIC_KEY=base64-encoded-spki-public-key

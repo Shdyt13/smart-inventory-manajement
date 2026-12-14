@@ -1,0 +1,15 @@
+name = "gendigital-license-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+PRODUCT_CODE = "smart-inventory"
+OFFLINE_GRACE_DAYS = "30"
+ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "gendigital-license"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
