@@ -100,11 +100,14 @@ function renderNavigation(activeRoute) {
   `).join('');
 
   return `
-    <aside class="sidebar">
-      <a class="brand-lockup" href="#/dashboard" aria-label="Smart Inventory oleh Gendigital.id">
-        <img class="brand-horizontal" src="${brandLogoDark}" alt="Gendigital.id — Solusi Aplikasi Digital">
-        <img class="brand-square" src="${brandIconDark}" alt="" aria-hidden="true">
-      </a>
+    <aside class="sidebar" aria-label="Menu navigasi">
+      <div class="sidebar-top">
+        <a class="brand-lockup" href="#/dashboard" aria-label="Smart Inventory oleh Gendigital.id">
+          <img class="brand-horizontal" src="${brandLogoDark}" alt="Gendigital.id — Solusi Aplikasi Digital">
+          <img class="brand-square" src="${brandIconDark}" alt="" aria-hidden="true">
+        </a>
+        <button class="drawer-close-button" type="button" data-action="close-overlays" aria-label="Tutup menu">×</button>
+      </div>
       <div class="workspace-label">MENU UTAMA</div>
       <nav class="primary-nav" aria-label="Navigasi utama">${links}</nav>
       <div class="sidebar-bottom">
@@ -114,6 +117,27 @@ function renderNavigation(activeRoute) {
         <div class="local-status">${icon('shield')}<span><strong>Data aman di perangkat</strong><small>Tetap jalan tanpa internet</small></span></div>
       </div>
     </aside>
+  `;
+}
+
+function renderMobileBottomNav(activeRoute) {
+  const items = [
+    { label: 'Ringkasan', route: 'dashboard', icon: 'grid' },
+    { label: 'Produk', route: 'products', icon: 'box' },
+    { label: 'Stok', route: 'inventory', icon: 'arrows' },
+    { label: 'Cadangkan', route: 'backup', icon: 'download' },
+  ];
+  return `
+    <nav class="mobile-bottom-nav" aria-label="Navigasi cepat handphone">
+      ${items.map((item) => `
+        <a class="bottom-nav-item ${activeRoute === item.route ? 'is-active' : ''}" href="#/${item.route}" ${activeRoute === item.route ? 'aria-current="page"' : ''}>
+          ${icon(item.icon)}<span>${item.label}</span>
+        </a>
+      `).join('')}
+      <button class="bottom-nav-item" type="button" data-action="toggle-nav-drawer" aria-label="Menu lainnya">
+        ${icon('layers')}<span>Menu</span>
+      </button>
+    </nav>
   `;
 }
 
@@ -347,7 +371,9 @@ function bindGlobalAppActions(root) {
     const button = event.target.closest('[data-action]');
     if (!button) return;
     const action = button.dataset.action;
-    if (action === 'toggle-nav-drawer') {
+    if (action === 'close-overlays') {
+      closeOverlays(root);
+    } else if (action === 'toggle-nav-drawer') {
       const sidebar = root.querySelector('.sidebar');
       const backdrop = root.querySelector('#drawer-backdrop');
       const open = sidebar?.classList.toggle('is-drawer-open');
@@ -435,6 +461,7 @@ export function renderApp(root) {
       </div>
       <dialog id="app-dialog" class="app-dialog"><div class="dialog-content"></div></dialog>
       <div id="app-toast" class="app-toast" role="status" aria-live="polite"></div>
+      ${renderMobileBottomNav(route)}
     </div>
   `;
 
