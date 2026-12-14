@@ -12,6 +12,13 @@ import {
   saveUnit,
 } from '../services/inventory-service.js';
 import { escapeHtml, refreshMovementRows, refreshProductRows } from './inventory-pages.js';
+import {
+  captureFlipPositions,
+  closeAnimatedDialog,
+  playFlipAnimation,
+  showAnimatedToast,
+  withViewTransition,
+} from '../utils/motion.js';
 
 const activeProduct = (product) => product.status !== 'archived' && !product.deleted_at;
 
@@ -136,12 +143,26 @@ function stockFormFields(type, data) {
   );
 }
 
-async function openForm(root, kind, id = '') {
+async function openForm(root, kind, id = '', triggerEl = null) {
   const data = await listInventoryData();
   const item = id ? data[`${kind === 'product' ? 'products' : `${kind}s`}`]?.find((row) => row.id === id) : null;
   const dialog = root.querySelector('#app-dialog');
   const content = dialog?.querySelector('.dialog-content');
   if (!dialog || !content) throw new Error('Form dialog tidak tersedia.');
+
+  const showWithOptionalTransition = async (renderContent) => {
+    if (kind === 'product' && id && triggerEl) {
+      await withViewTransition(triggerEl.closest('tr') ?? triggerEl, 'product-detail-transition', () => {
+        renderContent();
+        dialog.style.viewTransitionName = 'product-detail-transition';
+        dialog.showModal();
+      });
+      dialog.style.viewTransitionName = '';
+    } else {
+      renderContent();
+      if (content.innerHTML) dialog.showModal();
+    }
+  };
 
   if (kind === 'product' && (!data.categories.length || !data.units.some((unit) => !unit.base_unit_id))) {
     const links = [
@@ -171,18 +192,22 @@ async function openForm(root, kind, id = '') {
       unitField = `${selectField('Satuan dasar', 'unit_id', option(item.unit_id, item.unit_symbol || data.units.find((unit) => unit.id === item.unit_id)?.symbol || 'Satuan'), item.unit_id, true, true)}<input type="hidden" name="unit_id" value="${escapeHtml(item.unit_id)}"><small class="form-help">Satuan dasar dikunci karena produk sudah memiliki stok atau riwayat transaksi.</small>`;
     }
     const fields = `
-      ${textField('Nama produk', 'name', item?.name, { required: true })}
-      ${textField('SKU', 'sku', item?.sku, { required: true, placeholder: 'Contoh: BRG-001' })}
-      ${textField('Barcode', 'barcode', item?.barcode, { placeholder: 'Opsional' })}
+      ${textField('Nama produk', 'name', item?.name, { required: true, placeholder: 'Contoh: Kopi Arabika 250g' })}
+      ${textField('Kode barang (SKU)', 'sku', item?.sku, { required: true, placeholder: 'Contoh: KOPI-001' })}
+      ${textField('Barcode (jika ada)', 'barcode', item?.barcode, { placeholder: 'Opsional — bisa dikosongkan' })}
       ${selectField('Kategori', 'category_id', categorySelectOptions(data, item?.category_id), item?.category_id ?? '')}
       ${unitField}
-      ${textField('Harga pokok rata-rata per satuan dasar', 'purchase_price', item?.purchase_price ?? '0', { type: 'number', min: '0', step: 'any', required: true, help: 'Stok masuk dengan harga akan memperbarui rata-rata tertimbang.' })}
+      ${textField('Harga beli (modal)', 'purchase_price', item?.purchase_price ?? '0', { type: 'number', min: '0', step: 'any', required: true, help: 'Otomatis menyesuaikan saat Anda mencatat stok masuk dengan harga baru.' })}
       ${textField('Harga jual', 'selling_price', item?.selling_price ?? '', { type: 'number', min: '0', step: 'any', placeholder: 'Opsional' })}
-      ${textField('Stok minimum', 'minimum_stock', item?.minimum_stock ?? '0', { type: 'number', min: '0', step: 'any', required: true })}
-      ${item ? '' : textField('Stok awal', 'initial_stock', '0', { type: 'number', min: '0', step: 'any', required: true, help: 'Stok awal akan dicatat sebagai transaksi stok masuk.' })}
-      ${textareaField('Deskripsi', 'description', item?.description, 'Informasi tambahan tentang produk')}
+      ${textField('Batas stok minimum', 'minimum_stock', item?.minimum_stock ?? '0', { type: 'number', min: '0', step: 'any', required: true, help: 'Aplikasi akan memberi peringatan jika stok mencapai angka ini.' })}
+      ${item ? '' : textField('Stok awal saat ini', 'initial_stock', '0', { type: 'number', min: '0', step: 'any', required: true, help: 'Jumlah barang yang sudah ada di toko/gudang sekarang.' })}
+      ${textareaField('Catatan produk', 'description', item?.description, 'Keterangan tambahan (opsional)')}
     `;
-    content.innerHTML = modalForm(item ? 'Edit produk' : 'Tambah produk', kind, id, fields, item ? 'Simpan perubahan' : 'Simpan produk');
+    await showWithOptionalTransition(() => {
+      content.innerHTML = modalForm(item ? 'Edit produk' : 'Tambah produk', kind, id, fields, item ? 'Simpan perubahan' : 'Simpan produk');
+    });
+    content.querySelector('input:not([type="hidden"]), select, textarea')?.focus();
+    return;
   } else if (kind === 'category') {
     const fields = `${textField('Nama kategori', 'name', item?.name, { required: true })}${textareaField('Deskripsi', 'description', item?.description, 'Contoh: bahan baku, produk jadi')}`;
     content.innerHTML = modalForm(item ? 'Edit kategori' : 'Tambah kategori', kind, id, fields, item ? 'Simpan perubahan' : 'Simpan kategori');
@@ -236,14 +261,7 @@ function updateStockForm(root, data) {
 }
 
 function showToast(root, message, type = 'success') {
-  const toast = root.querySelector('#app-toast');
-  if (!toast) return;
-  toast.textContent = message;
-  toast.className = `app-toast is-visible ${type === 'error' ? 'toast-error' : 'toast-success'}`;
-  window.clearTimeout(showToast.timeoutId);
-  showToast.timeoutId = window.setTimeout(() => {
-    toast.className = 'app-toast';
-  }, 4200);
+  showAnimatedToast(root, message, type);
 }
 
 function friendlyError(error) {
@@ -265,12 +283,20 @@ async function deleteRecord(root, kind, id, refresh) {
       ? `Arsipkan produk "${item.name}"? Riwayat transaksi akan tetap tersimpan.`
       : `Hapus ${kind === 'category' ? 'kategori' : kind === 'supplier' ? 'supplier' : 'satuan'} "${item.name}"?`;
     if (!window.confirm(prompt)) return;
+    const productTbody = kind === 'product' ? root.querySelector('#product-table-body') : null;
+    const prevPositions = productTbody ? captureFlipPositions(productTbody) : null;
     let result;
     if (kind === 'product') result = await deleteProduct(id);
     if (kind === 'category') result = await deleteCategory(id);
     if (kind === 'supplier') result = await deleteSupplier(id);
     if (kind === 'unit') result = await deleteUnit(id);
-    await refresh();
+    if (kind === 'product' && productTbody) {
+      const updated = await listInventoryData();
+      refreshProductRows(root, updated);
+      playFlipAnimation(productTbody, prevPositions);
+    } else {
+      await refresh();
+    }
     showToast(root, kind === 'product' && result === 'archived' ? 'Produk diarsipkan; riwayatnya tetap tersedia.' : 'Data berhasil dihapus.');
   } catch (error) {
     console.error(`Gagal menghapus ${kind}:`, error);
@@ -302,7 +328,7 @@ async function saveForm(root, form, refresh) {
     } else {
       throw new Error('Jenis formulir tidak dikenali.');
     }
-    root.querySelector('#app-dialog')?.close();
+    closeAnimatedDialog(root.querySelector('#app-dialog'));
     await refresh();
     showToast(root, message);
   } catch (error) {
@@ -319,11 +345,41 @@ export function bindInventoryInteractions(root, refresh) {
     if (!target) return;
     const { action, id } = target.dataset;
     if (action === 'close-dialog') {
-      root.querySelector('#app-dialog')?.close();
+      closeAnimatedDialog(root.querySelector('#app-dialog'));
+      return;
+    }
+    if (action === 'open-filter-sheet') {
+      root.querySelector('#product-filters-sheet')?.classList.add('is-sheet-open');
+      root.querySelector('#drawer-backdrop')?.classList.add('is-open');
+      return;
+    }
+    if (action === 'close-filter-sheet') {
+      root.querySelector('#product-filters-sheet')?.classList.remove('is-sheet-open');
+      root.querySelector('#drawer-backdrop')?.classList.remove('is-open');
       return;
     }
     try {
-      if (action === 'add-product' || action === 'edit-product') return await openForm(root, 'product', id);
+      if (action === 'seed-default-units') {
+        const defaults = [
+          { name: 'Pieces', symbol: 'Pcs', conversion_factor: 1, base_unit_id: '' },
+          { name: 'Box', symbol: 'Box', conversion_factor: 1, base_unit_id: '' },
+          { name: 'Dus', symbol: 'Dus', conversion_factor: 1, base_unit_id: '' },
+          { name: 'Kilogram', symbol: 'Kg', conversion_factor: 1, base_unit_id: '' },
+          { name: 'Liter', symbol: 'Ltr', conversion_factor: 1, base_unit_id: '' },
+        ];
+        const existingNames = new Set(data.units.map((u) => u.name.toLocaleLowerCase()));
+        let added = 0;
+        for (const unit of defaults) {
+          if (!existingNames.has(unit.name.toLocaleLowerCase())) {
+            await saveUnit(unit);
+            added += 1;
+          }
+        }
+        await refresh();
+        showToast(root, added ? `${added} satuan umum berhasil ditambahkan (Pcs, Box, Dus, Kg, Liter).` : 'Satuan umum sudah tersedia.');
+        return;
+      }
+      if (action === 'add-product' || action === 'edit-product') return await openForm(root, 'product', id, target);
       if (action === 'add-category' || action === 'edit-category') return await openForm(root, 'category', id);
       if (action === 'add-supplier' || action === 'edit-supplier') return await openForm(root, 'supplier', id);
       if (action === 'add-unit' || action === 'edit-unit') return await openForm(root, 'unit', id);

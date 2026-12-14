@@ -8,6 +8,16 @@ import {
 } from '../services/inventory-service.js';
 import { getReportExport, refreshReportResults } from './advanced-inventory-pages.js';
 import { escapeHtml } from './inventory-pages.js';
+import {
+  captureFlipPositions,
+  closeAnimatedDialog,
+  playFlipAnimation,
+  rollNumberElement,
+  setButtonMorphState,
+  showAnimatedToast,
+  waitMs,
+  withViewTransition,
+} from '../utils/motion.js';
 
 function localDateValue() {
   const date = new Date();
@@ -15,14 +25,7 @@ function localDateValue() {
 }
 
 function toast(root, message, error = false) {
-  const target = root.querySelector('#app-toast');
-  if (!target) return;
-  target.textContent = message;
-  target.className = `app-toast is-visible ${error ? 'toast-error' : 'toast-success'}`;
-  window.clearTimeout(toast.timeoutId);
-  toast.timeoutId = window.setTimeout(() => {
-    target.className = 'app-toast';
-  }, 4200);
+  showAnimatedToast(root, message, error ? 'error' : 'success');
 }
 
 function displayError(error) {
@@ -131,7 +134,13 @@ function updateDifferences(root) {
     const item = form.querySelector(`input[name="item_notes"][data-item-id="${CSS.escape(input.dataset.itemId)}"]`)?.closest('tr');
     const systemText = item?.children[1]?.textContent?.trim().split(/\s+/)[0] ?? '0';
     const system = Number(systemText);
-    output.textContent = physical === null || !Number.isFinite(physical) ? '—' : String(Math.round((physical - system + Number.EPSILON) * 1e6) / 1e6);
+    if (physical === null || !Number.isFinite(physical)) {
+      output.textContent = '—';
+      output.dataset.rollCurrent = '';
+    } else {
+      const diff = Math.round((physical - system + Number.EPSILON) * 1e6) / 1e6;
+      rollNumberElement(output, diff, { format: 'signed', duration: 280 });
+    }
   }
 }
 
@@ -191,7 +200,7 @@ export function bindAdvancedInventoryInteractions(root, refresh) {
     const normalized = normalizeCode(code);
     if (!normalized) throw new Error('Masukkan SKU atau barcode produk.');
     stopCamera();
-    root.querySelector('#app-dialog')?.close();
+    closeAnimatedDialog(root.querySelector('#app-dialog'));
     window.location.hash = `#/products?q=${encodeURIComponent(normalized)}`;
   }
 
@@ -261,7 +270,14 @@ export function bindAdvancedInventoryInteractions(root, refresh) {
       } else if (action === 'edit-stock-opname') {
         const opname = data.opnames.find((item) => item.id === id);
         if (!opname) throw new Error('Stock opname tidak ditemukan.');
-        openDialog(root, opnameCountForm(opname, data.opnameItems.filter((item) => item.opname_id === id)));
+        const opnameItems = data.opnameItems.filter((item) => item.opname_id === id);
+        openDialog(root, opnameCountForm(opname, opnameItems));
+        for (const item of opnameItems) {
+          if (item.difference !== null && item.difference !== undefined) {
+            const cell = root.querySelector(`.opname-difference[data-item-id="${CSS.escape(item.id)}"]`);
+            rollNumberElement(cell, item.difference, { format: 'signed', duration: 360 });
+          }
+        }
       } else if (action === 'finalize-stock-opname') {
         const opname = data.opnames.find((item) => item.id === id);
         if (!opname) throw new Error('Stock opname tidak ditemukan.');
@@ -270,34 +286,53 @@ export function bindAdvancedInventoryInteractions(root, refresh) {
           throw new Error('Isi jumlah fisik untuk semua produk sebelum menyelesaikan stock opname.');
         }
         if (!window.confirm(`Selesaikan ${opname.opname_number}? Penyesuaian stok akan dicatat ke riwayat dan tidak dapat dibatalkan.`)) return;
-        const result = await finalizeStockOpname(id);
-        await refresh();
-        toast(root, `Stock opname selesai. ${result.adjustedCount} produk disesuaikan.`);
+        setButtonMorphState(target, 'loading', 'Menyesuaikan…');
+        try {
+          const result = await finalizeStockOpname(id);
+          setButtonMorphState(target, 'success', 'Tersesuaikan');
+          await waitMs(700);
+          await refresh();
+          toast(root, `Stock opname selesai. ${result.adjustedCount} produk disesuaikan.`);
+        } catch (err) {
+          setButtonMorphState(target, 'idle');
+          throw err;
+        }
       } else if (action === 'cancel-stock-opname') {
         const opname = data.opnames.find((item) => item.id === id);
         if (!opname) throw new Error('Stock opname tidak ditemukan.');
         if (!window.confirm(`Batalkan ${opname.opname_number}? Stok tidak akan diubah dan draf tetap tersimpan sebagai riwayat.`)) return;
+        const tbody = root.querySelector('#opname-table-body');
+        const prevPositions = tbody ? captureFlipPositions(tbody) : null;
         await cancelStockOpname(id);
         await refresh();
+        window.requestAnimationFrame(() => {
+          const nextTbody = root.querySelector('#opname-table-body');
+          if (nextTbody && prevPositions) playFlipAnimation(nextTbody, prevPositions);
+        });
         toast(root, 'Draf stock opname dibatalkan tanpa mengubah stok.');
       } else if (action === 'product-code') {
         const product = data.products.find((item) => item.id === id);
         if (!product) throw new Error('Produk tidak ditemukan.');
-        openDialog(root, productCodeDialog(product));
-        const code = product.barcode || product.sku;
-        JsBarcode(root.querySelector('#product-barcode'), code, {
-          format: 'CODE128',
-          displayValue: true,
-          font: 'Inter',
-          fontSize: 13,
-          margin: 8,
-          height: 54,
+        const dialog = root.querySelector('#app-dialog');
+        await withViewTransition(target, 'product-code-transition', async () => {
+          openDialog(root, productCodeDialog(product));
+          if (dialog) dialog.style.viewTransitionName = 'product-code-transition';
+          const code = product.barcode || product.sku;
+          JsBarcode(root.querySelector('#product-barcode'), code, {
+            format: 'CODE128',
+            displayValue: true,
+            font: 'Inter',
+            fontSize: 13,
+            margin: 8,
+            height: 54,
+          });
+          await QRCode.toCanvas(root.querySelector('#product-qr'), code, {
+            width: 140,
+            margin: 1,
+            errorCorrectionLevel: 'M',
+          });
         });
-        await QRCode.toCanvas(root.querySelector('#product-qr'), code, {
-          width: 140,
-          margin: 1,
-          errorCorrectionLevel: 'M',
-        });
+        if (dialog) dialog.style.viewTransitionName = '';
       } else if (action === 'scan-product-code') {
         openDialog(root, scannerDialog());
         const dialog = root.querySelector('#app-dialog');
@@ -330,7 +365,7 @@ export function bindAdvancedInventoryInteractions(root, refresh) {
       event.preventDefault();
       const values = Object.fromEntries(new FormData(form).entries());
       createStockOpname(values).then(async () => {
-        root.querySelector('#app-dialog')?.close();
+        closeAnimatedDialog(root.querySelector('#app-dialog'));
         await refresh();
         toast(root, 'Draf stock opname dibuat. Isi jumlah fisik untuk melanjutkan.');
       }).catch((error) => {
@@ -345,7 +380,7 @@ export function bindAdvancedInventoryInteractions(root, refresh) {
         notes: form.querySelector(`input[name="item_notes"][data-item-id="${CSS.escape(input.dataset.itemId)}"]`)?.value ?? '',
       }));
       saveStockOpnameCounts(form.dataset.id, entries).then(async () => {
-        root.querySelector('#app-dialog')?.close();
+        closeAnimatedDialog(root.querySelector('#app-dialog'));
         await refresh();
         toast(root, 'Jumlah fisik dan selisih opname tersimpan.');
       }).catch((error) => {

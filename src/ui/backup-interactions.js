@@ -6,16 +6,10 @@ import {
   saveBackupReminder,
 } from '../services/backup-service.js';
 import { renderBackupPreview } from './backup-pages.js';
+import { setButtonMorphState, showAnimatedToast, waitMs } from '../utils/motion.js';
 
 function showToast(root, message, error = false) {
-  const toast = root.querySelector('#app-toast');
-  if (!toast) return;
-  toast.textContent = message;
-  toast.className = `app-toast is-visible ${error ? 'toast-error' : 'toast-success'}`;
-  window.clearTimeout(showToast.timeoutId);
-  showToast.timeoutId = window.setTimeout(() => {
-    toast.className = 'app-toast';
-  }, 5200);
+  showAnimatedToast(root, message, error ? 'error' : 'success', 5200);
 }
 
 function friendlyError(error) {
@@ -47,25 +41,28 @@ export function bindBackupInteractions(root, refresh) {
     const form = event.target;
     if (form.id === 'backup-export-form') {
       event.preventDefault();
+      const encryptionEnabled = Boolean(form.querySelector('#backup-encryption-toggle')?.checked);
       const passwordInput = form.elements.password;
-      const password = passwordInput.value;
+      const password = encryptionEnabled ? passwordInput.value : '';
+      if (encryptionEnabled && password.length < 8) {
+        showToast(root, 'Password enkripsi minimal 8 karakter.', true);
+        passwordInput.focus();
+        return;
+      }
       passwordInput.value = '';
-      form.querySelector('button[type="submit"]').disabled = true;
-      form.querySelector('button[type="submit"]').textContent = 'Menyiapkan backup…';
+      const submitBtn = form.querySelector('button[type="submit"]');
+      setButtonMorphState(submitBtn, 'loading', encryptionEnabled ? 'Mengenkripsi & membuat ZIP…' : 'Menyiapkan backup…');
       createBackup(password).then(async (result) => {
         downloadBackup(result);
+        setButtonMorphState(submitBtn, 'success', 'Backup siap diunduh');
+        await waitMs(750);
         await reloadState();
         await refresh();
         showToast(root, `Backup berhasil dibuat: ${result.fileName}`);
       }).catch((error) => {
         console.error('Gagal membuat backup:', error);
         showToast(root, friendlyError(error), true);
-      }).finally(() => {
-        const button = form.querySelector('button[type="submit"]');
-        if (button) {
-          button.disabled = false;
-          button.textContent = 'Buat & unduh backup ZIP';
-        }
+        setButtonMorphState(submitBtn, 'idle');
       });
     } else if (form.id === 'backup-inspect-form') {
       event.preventDefault();
@@ -87,7 +84,37 @@ export function bindBackupInteractions(root, refresh) {
   });
 
   root.addEventListener('change', (event) => {
+    if (event.target.id === 'backup-encryption-toggle') {
+      const fields = root.querySelector('#backup-encryption-fields');
+      const input = fields?.querySelector('input[name="password"]');
+      if (fields) fields.hidden = !event.target.checked;
+      if (input) {
+        input.required = event.target.checked;
+        if (event.target.checked) input.focus();
+        else input.value = '';
+      }
+      return;
+    }
+    if (event.target.id === 'backup-reminder-toggle') {
+      const selectWrap = root.querySelector('#backup-reminder-select-wrap');
+      const select = root.querySelector('#backup-reminder');
+      const nextValue = event.target.checked ? (select?.value && select.value !== 'none' ? select.value : 'weekly') : 'none';
+      if (selectWrap) selectWrap.hidden = !event.target.checked;
+      if (select) select.value = nextValue;
+      saveBackupReminder(nextValue).then(async () => {
+        await reloadState();
+        showToast(root, event.target.checked ? 'Pengingat backup diaktifkan.' : 'Pengingat backup dinonaktifkan.');
+      }).catch((error) => {
+        console.error('Gagal menyimpan pengingat backup:', error);
+        showToast(root, friendlyError(error), true);
+      });
+      return;
+    }
     if (event.target.id !== 'backup-reminder') return;
+    const toggle = root.querySelector('#backup-reminder-toggle');
+    const selectWrap = root.querySelector('#backup-reminder-select-wrap');
+    if (toggle) toggle.checked = event.target.value !== 'none';
+    if (selectWrap) selectWrap.hidden = event.target.value === 'none';
     saveBackupReminder(event.target.value).then(async () => {
       await reloadState();
       showToast(root, 'Pengaturan pengingat backup tersimpan.');

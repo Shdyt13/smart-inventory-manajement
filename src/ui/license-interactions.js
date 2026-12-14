@@ -12,16 +12,10 @@ import {
   updateProductVersion,
 } from '../services/license-service.js';
 import { renderLicenseHistory } from './license-pages.js';
+import { setButtonMorphState, showAnimatedToast, waitMs } from '../utils/motion.js';
 
 function showToast(root, message, error = false) {
-  const toast = root.querySelector('#app-toast');
-  if (!toast) return;
-  toast.textContent = message;
-  toast.className = `app-toast is-visible ${error ? 'toast-error' : 'toast-success'}`;
-  window.clearTimeout(showToast.timeoutId);
-  showToast.timeoutId = window.setTimeout(() => {
-    toast.className = 'app-toast';
-  }, 5200);
+  showAnimatedToast(root, message, error ? 'error' : 'success', 5200);
 }
 
 function showError(root, error, fallback) {
@@ -45,7 +39,10 @@ export function bindLicenseInteractions(root, refresh) {
         const keyInput = form.elements.license_key;
         const key = keyInput.value;
         keyInput.value = '';
+        setButtonMorphState(submit, 'loading', 'Memverifikasi lisensi…');
         await activateLicense(key);
+        setButtonMorphState(submit, 'success', 'Lisensi aktif');
+        await waitMs(750);
         showToast(root, 'Lisensi berhasil diaktifkan pada perangkat ini.');
         refresh();
       } else if (form.id === 'license-admin-login-form') {
@@ -95,10 +92,13 @@ export function bindLicenseInteractions(root, refresh) {
         refresh();
       }
     } catch (error) {
+      if (form.id === 'license-activate-form' && submit?.isConnected) {
+        setButtonMorphState(submit, 'idle');
+      }
       console.error('Operasi lisensi gagal:', error);
       showError(root, error, 'Operasi lisensi gagal. Silakan coba kembali.');
     } finally {
-      if (submit?.isConnected) submit.disabled = false;
+      if (submit?.isConnected && !submit.classList.contains('is-morph-success')) submit.disabled = false;
     }
   });
 

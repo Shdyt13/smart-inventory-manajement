@@ -36,7 +36,7 @@ function stockOpnameRows(data) {
     const statusClass = opname.status === 'completed' ? 'status-good' : opname.status === 'cancelled' ? 'status-archived' : 'status-low';
     const finishedDate = opname.completed_at ?? opname.cancelled_at;
     return `
-      <tr>
+      <tr data-flip-id="${escapeHtml(opname.id)}">
         <td><strong class="table-primary">${escapeHtml(opname.opname_number)}</strong><small class="table-secondary">${escapeHtml(opname.notes || 'Tanpa catatan')}</small></td>
         <td>${formatDate(opname.opname_date)}</td>
         <td>${counted} / ${items.length} produk dihitung</td>
@@ -52,11 +52,11 @@ export function renderStockOpnamePage(data) {
   const drafts = data.opnames.filter((opname) => opname.status === 'draft').length;
   return `
     <div class="toolbar">
-      <div><h2 class="content-title">Pencatatan stock opname</h2><p class="content-hint">Catat jumlah fisik, tinjau selisih, lalu konfirmasikan penyesuaian stok.</p></div>
-      <button class="button button-primary" type="button" data-action="new-stock-opname">${icon('plus')} Mulai stock opname</button>
+      <div><h2 class="content-title">Hitung stok fisik (Stock Opname)</h2><p class="content-hint">Cocokkan jumlah barang nyata di rak/gudang dengan catatan aplikasi, lalu sesuaikan selisihnya dengan aman.</p></div>
+      <button class="button button-primary" type="button" data-action="new-stock-opname">${icon('plus')} Mulai hitung stok</button>
     </div>
-    <section class="surface-card report-note"><strong>${drafts} opname masih berupa draf</strong><span>Stok hanya disesuaikan setelah Anda menyelesaikan opname. Riwayat penyesuaian tidak menghapus transaksi sebelumnya.</span></section>
-    <section class="surface-card list-card"><div class="table-wrap"><table class="data-table"><thead><tr><th>Nomor opname</th><th>Tanggal hitung</th><th>Produk dihitung</th><th>Status</th><th>Diselesaikan</th><th>Aksi</th></tr></thead><tbody>${stockOpnameRows(data)}</tbody></table></div></section>
+    <section class="surface-card report-note"><strong>${drafts} penghitungan belum selesai</strong><span>Stok baru akan berubah setelah Anda menekan tombol Selesaikan. Semua riwayat transaksi lama tetap tersimpan rapi.</span></section>
+    <section class="surface-card list-card"><div class="table-wrap"><table class="data-table"><thead><tr><th>Nomor hitung</th><th>Tanggal hitung</th><th>Produk dihitung</th><th>Status</th><th>Diselesaikan</th><th>Aksi</th></tr></thead><tbody id="opname-table-body">${stockOpnameRows(data)}</tbody></table></div></section>
   `;
 }
 

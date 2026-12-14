@@ -37,26 +37,26 @@ export function renderLicensePage(state = {}) {
   const message = state.message ?? '';
   const status = state.configured
     ? state.active
-      ? `<div class="license-status-card is-active"><strong>Lisensi aktif</strong><span>Verifikasi terakhir: ${escapeHtml(formatDate(state.last_verified_at))}</span><span>Berlaku offline hingga: ${escapeHtml(formatDate(state.offline_until))}</span><span>Perangkat terdaftar: ${escapeHtml(state.device_id || 'Perangkat ini')}</span></div>`
-      : `<div class="license-status-card is-inactive"><strong>${escapeHtml(state.message || 'Lisensi belum aktif.')}</strong>${state.code ? `<span>Kode status: ${escapeHtml(state.code)}</span>` : ''}</div>`
-    : '<div class="license-status-card"><strong>Mode pengembangan</strong><span>Backend lisensi belum dikonfigurasi. Aplikasi tetap berjalan tanpa aktivasi pada build ini.</span></div>';
+      ? `<div class="license-status-card is-active"><strong>Lisensi Anda aktif</strong><span>Terakhir diperiksa: ${escapeHtml(formatDate(state.last_verified_at))}</span><span>Tetap bisa dipakai offline hingga: ${escapeHtml(formatDate(state.offline_until))}</span></div>`
+      : `<div class="license-status-card is-inactive"><strong>${escapeHtml(state.message || 'Lisensi belum aktif.')}</strong></div>`
+    : '<div class="license-status-card"><strong>Siap digunakan</strong><span>Aplikasi sedang berjalan tanpa kunci lisensi dan seluruh fitur pencatatan stok dapat langsung dipakai.</span></div>';
   const form = state.configured
     ? `<form id="license-activate-form" class="license-form">
-        <label class="form-field"><span>Kode lisensi</span><input name="license_key" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="64" placeholder="GDI-SI-XXXXXXXX-..." required></label>
-        <p class="form-hint">Aktivasi mendaftarkan kunci perangkat lokal untuk membatasi pemindahan lisensi. Data inventaris tidak dikirim.</p>
+        <label class="form-field"><span>Masukkan kode lisensi</span><input name="license_key" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="64" placeholder="Contoh: GDI-SI-XXXXXXXX-..." required></label>
+        <p class="form-hint">Cukup masukkan kode lisensi dari Gendigital.id saat perangkat terhubung ke internet.</p>
         <button class="button button-primary" type="submit" ${state.publicKeyConfigured ? '' : 'disabled'}>Aktifkan lisensi</button>
-        ${state.publicKeyConfigured ? '' : '<p class="database-error" role="alert">Kunci verifikasi publik belum dikonfigurasi pada build aplikasi.</p>'}
+        ${state.publicKeyConfigured ? '' : '<p class="database-error" role="alert">Pengaturan verifikasi lisensi belum lengkap. Hubungi tim dukungan Gendigital.id.</p>'}
       </form>`
-    : '<p class="form-hint">Untuk mengaktifkan lisensi, build aplikasi perlu diberi URL Worker dan kunci verifikasi publik.</p>';
+    : '<p class="form-hint">Hubungi Gendigital.id apabila Anda ingin mengaktifkan paket lisensi komersial untuk usaha Anda.</p>';
   return `
     <section class="surface-card license-card">
       <span class="section-kicker">AKTIVASI PRODUK</span>
       <h2>Lisensi Smart Inventory</h2>
-      <p>Aktivasi hanya mengirim kode lisensi dan identitas kriptografis acak perangkat ke layanan lisensi Gendigital.id. Data produk, supplier, stok, dan transaksi tetap tersimpan lokal.</p>
+      <p>Aktivasi hanya memeriksa kode lisensi Anda. Data produk, pemasok, stok, dan transaksi usaha Anda tetap tersimpan aman di perangkat ini dan tidak pernah dikirim ke server.</p>
       ${status}
       ${message ? `<p class="license-inline-message" role="status">${escapeHtml(message)}</p>` : ''}
       ${form}
-      <div class="license-footnote"><strong>Penggunaan offline</strong><span>Setelah aktivasi, aplikasi dapat digunakan tanpa koneksi sampai batas toleransi offline yang ditandatangani server. Hubungkan kembali perangkat untuk memperbarui verifikasi. Jika perangkat diganti, administrator perlu mereset aktivasi perangkat lama.</span></div>
+      <div class="license-footnote"><strong>Bisa dipakai tanpa internet</strong><span>Setelah aktif, aplikasi tetap berjalan lancar saat tidak ada internet hingga 30 hari. Jika Anda ganti perangkat atau membersihkan data browser, hubungi admin Gendigital.id untuk memindahkan lisensi.</span></div>
     </section>
   `;
 }

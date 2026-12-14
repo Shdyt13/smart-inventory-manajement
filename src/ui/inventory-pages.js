@@ -1,4 +1,5 @@
 import { icon } from './icons.js';
+import { captureFlipPositions, playFlipAnimation, staggerAttrs } from '../utils/motion.js';
 
 const money = new Intl.NumberFormat('id-ID', {
   style: 'currency',
@@ -135,7 +136,7 @@ function productTableRows(data, filters = {}) {
     const category = categoryName(product.category_id, data.categories);
     const unit = data.units.find((item) => item.id === product.unit_id);
     return `
-      <tr>
+      <tr data-flip-id="${escapeHtml(product.id)}">
         <td><strong class="table-primary">${escapeHtml(product.name)}</strong><small class="table-secondary">${escapeHtml(product.sku)}${product.barcode ? ` · ${escapeHtml(product.barcode)}` : ''}</small></td>
         <td>${escapeHtml(category)}</td>
         <td>${formatQuantity(product.current_stock)} <span class="unit-muted">${escapeHtml(unit?.symbol ?? '')}</span></td>
@@ -188,24 +189,61 @@ export function renderDashboard(data) {
     .sort((a, b) => (Number(a.current_stock) || 0) - (Number(b.current_stock) || 0))
     .slice(0, 5);
 
+  const hasUnits = data.units.some((unit) => !unit.base_unit_id);
+  const hasCategories = data.categories.length > 0;
+  const hasProducts = products.length > 0;
+  const needsOnboarding = !hasUnits || !hasCategories || !hasProducts;
+  const onboardingCard = needsOnboarding ? `
+    <section class="surface-card onboarding-card" aria-label="Langkah mulai cepat">
+      <div class="card-heading">
+        <div>
+          <span class="section-kicker">MULAI DALAM 3 LANGKAH MUDAH</span>
+          <h3>Siapkan catatan stok usaha Anda</h3>
+        </div>
+        <a class="text-link" href="#/showcase">Lihat panduan lengkap ${icon('arrow')}</a>
+      </div>
+      <div class="onboarding-steps">
+        <div class="onboarding-step ${hasUnits ? 'is-done' : ''}">
+          <span class="onboarding-badge">${hasUnits ? '✓' : '1'}</span>
+          <div class="onboarding-copy"><strong>Siapkan satuan barang</strong><small>Contoh: Pcs, Dus, Box, Kg, atau Liter.</small></div>
+          ${hasUnits ? '<span class="status-badge status-good">Selesai</span>' : '<div class="onboarding-actions"><button class="button button-primary button-small" type="button" data-action="seed-default-units">Isi Satuan Umum</button><button class="button button-secondary button-small" type="button" data-action="add-unit">Buat Sendiri</button></div>'}
+        </div>
+        <div class="onboarding-step ${hasCategories ? 'is-done' : ''}">
+          <span class="onboarding-badge">${hasCategories ? '✓' : '2'}</span>
+          <div class="onboarding-copy"><strong>Buat kategori barang</strong><small>Kelompokkan produk agar mudah dicari (mis. Makanan, Minuman).</small></div>
+          ${hasCategories ? '<span class="status-badge status-good">Selesai</span>' : '<button class="button button-primary button-small" type="button" data-action="add-category">Tambah Kategori</button>'}
+        </div>
+        <div class="onboarding-step ${hasProducts ? 'is-done' : ''}">
+          <span class="onboarding-badge">${hasProducts ? '✓' : '3'}</span>
+          <div class="onboarding-copy"><strong>Masukkan produk pertama</strong><small>Catat nama barang, harga modal, dan stok awal yang ada di toko.</small></div>
+          ${hasProducts ? '<span class="status-badge status-good">Selesai</span>' : `<button class="button button-primary button-small" type="button" data-action="add-product" ${hasUnits && hasCategories ? '' : 'disabled'}>Tambah Produk</button>`}
+        </div>
+      </div>
+    </section>
+  ` : '';
+
   return `
     <section class="welcome-card">
       <div class="welcome-copy">
         <span class="section-kicker">SMART INVENTORY MANAGEMENT</span>
-        <h2>Kelola stok dengan lebih tenang.</h2>
-        <p>Ringkasan inventaris Anda diperbarui langsung dari penyimpanan lokal perangkat ini.</p>
-        <button class="button button-primary" type="button" data-action="add-product">${icon('plus')} Tambah produk</button>
+        <h2>Kelola stok usaha lebih rapi &amp; tenang.</h2>
+        <p>Semua data barang tersimpan langsung di perangkat ini dan tetap bisa dipakai walau tanpa internet.</p>
+        <div class="button-group">
+          <button class="button button-primary" type="button" data-action="add-product">${icon('plus')} Tambah produk</button>
+          <button class="button button-secondary" type="button" data-action="stock-in">${icon('arrows')} Catat stok masuk</button>
+        </div>
       </div>
       <div class="welcome-mark" aria-hidden="true"><div class="mark-box mark-a"></div><div class="mark-box mark-b"></div><div class="mark-box mark-c"></div><span>G</span></div>
     </section>
+    ${onboardingCard}
     <section class="metrics-grid" aria-label="Ringkasan inventaris">
-      <article class="metric-card"><div class="metric-heading"><span>Total produk</span>${icon('box')}</div><strong>${products.length}</strong><small>Produk aktif</small></article>
-      <article class="metric-card"><div class="metric-heading"><span>Total kategori</span>${icon('layers')}</div><strong>${data.categories.length}</strong><small>Kategori tersedia</small></article>
-      <article class="metric-card"><div class="metric-heading"><span>Total supplier</span>${icon('users')}</div><strong>${data.suppliers.length}</strong><small>Pemasok terdaftar</small></article>
-      <article class="metric-card"><div class="metric-heading"><span>Total stok</span>${icon('box')}</div><strong>${formatQuantity(totalStock)}</strong><small>Akumulasi satuan dasar</small></article>
-      <article class="metric-card"><div class="metric-heading"><span>Nilai persediaan</span>${icon('chart')}</div><strong class="metric-money">${formatMoney(valuation)}</strong><small>Perkiraan berdasarkan harga rata-rata berjalan</small></article>
-      <article class="metric-card"><div class="metric-heading"><span>Stok menipis</span>${icon('chart')}</div><strong>${lowCount}</strong><small>Sudah mencapai batas minimum</small></article>
-      <article class="metric-card"><div class="metric-heading"><span>Stok habis</span>${icon('box')}</div><strong>${emptyCount}</strong><small>Produk tanpa persediaan</small></article>
+      <article class="metric-card"><div class="metric-heading"><span>Total produk</span>${icon('box')}</div><strong data-roll-value="${products.length}" data-roll-format="integer">${products.length}</strong><small>Jenis barang aktif</small></article>
+      <article class="metric-card"><div class="metric-heading"><span>Kategori</span>${icon('layers')}</div><strong data-roll-value="${data.categories.length}" data-roll-format="integer">${data.categories.length}</strong><small>Kelompok barang</small></article>
+      <article class="metric-card"><div class="metric-heading"><span>Pemasok</span>${icon('users')}</div><strong data-roll-value="${data.suppliers.length}" data-roll-format="integer">${data.suppliers.length}</strong><small>Pemasok tercatat</small></article>
+      <article class="metric-card"><div class="metric-heading"><span>Total stok</span>${icon('box')}</div><strong data-roll-value="${totalStock}" data-roll-format="quantity">${formatQuantity(totalStock)}</strong><small>Total seluruh barang</small></article>
+      <article class="metric-card"><div class="metric-heading"><span>Nilai persediaan</span>${icon('chart')}</div><strong class="metric-money" data-roll-value="${valuation}" data-roll-format="money">${formatMoney(valuation)}</strong><small>Estimasi modal stok saat ini</small></article>
+      <article class="metric-card"><div class="metric-heading"><span>Stok menipis</span>${icon('chart')}</div><strong data-roll-value="${lowCount}" data-roll-format="integer">${lowCount}</strong><small>Perlu segera dibeli lagi</small></article>
+      <article class="metric-card"><div class="metric-heading"><span>Stok habis</span>${icon('box')}</div><strong data-roll-value="${emptyCount}" data-roll-format="integer">${emptyCount}</strong><small>Barang sedang kosong</small></article>
     </section>
     <section class="surface-card stock-alert-card">
       <div class="card-heading"><div><span class="section-kicker">PERLU DIPERHATIKAN</span><h3>Peringatan stok minimum</h3></div><a class="text-link" href="#/products?stock=low">Lihat produk ${icon('arrow')}</a></div>
@@ -218,16 +256,17 @@ export function renderDashboard(data) {
     </section>
     <section class="dashboard-grid">
       <article class="surface-card activity-card">
-        <div class="card-heading"><div><span class="section-kicker">AKTIVITAS</span><h3>Pergerakan terbaru</h3></div><a class="text-link" href="#/inventory">Lihat semua ${icon('arrow')}</a></div>
-        ${recent.length ? `<div class="recent-list">${recent.map((movement) => `
-          <div class="recent-row"><span class="recent-dot ${movement.transaction_type === 'IN' || (movement.transaction_type === 'ADJUSTMENT' && movement.base_quantity > 0) ? 'dot-in' : 'dot-out'}">${movement.transaction_type === 'ADJUSTMENT' ? '±' : movement.transaction_type === 'IN' ? '+' : '−'}</span><span class="recent-copy"><strong>${escapeHtml(movement.product_name ?? 'Produk')}</strong><small>${escapeHtml(movementLabel(movement.transaction_type))} · ${escapeHtml(formatDate(movement.created_at ?? movement.transaction_date, true))}</small></span><strong class="recent-quantity ${movement.transaction_type === 'IN' || (movement.transaction_type === 'ADJUSTMENT' && movement.base_quantity > 0) ? 'positive' : 'negative'}">${movement.transaction_type === 'ADJUSTMENT' ? (movement.base_quantity > 0 ? '+' : '−') : movement.transaction_type === 'IN' ? '+' : '−'}${formatQuantity(movement.quantity)} ${escapeHtml(movement.unit_symbol ?? '')}</strong></div>
+        <div class="card-heading"><div><span class="section-kicker">AKTIVITAS</span><h3>Riwayat stok terbaru</h3></div><a class="text-link" href="#/inventory">Lihat semua ${icon('arrow')}</a></div>
+        ${recent.length ? `<div class="recent-list">${recent.map((movement, index) => `
+          <div class="recent-row stagger-item motion-reduce:animate-none" style="--stagger-index:${index}"><span class="recent-dot ${movement.transaction_type === 'IN' || (movement.transaction_type === 'ADJUSTMENT' && movement.base_quantity > 0) ? 'dot-in' : 'dot-out'}">${movement.transaction_type === 'ADJUSTMENT' ? '±' : movement.transaction_type === 'IN' ? '+' : '−'}</span><span class="recent-copy"><strong>${escapeHtml(movement.product_name ?? 'Produk')}</strong><small>${escapeHtml(movementLabel(movement.transaction_type))} · ${escapeHtml(formatDate(movement.created_at ?? movement.transaction_date, true))}</small></span><strong class="recent-quantity ${movement.transaction_type === 'IN' || (movement.transaction_type === 'ADJUSTMENT' && movement.base_quantity > 0) ? 'positive' : 'negative'}">${movement.transaction_type === 'ADJUSTMENT' ? (movement.base_quantity > 0 ? '+' : '−') : movement.transaction_type === 'IN' ? '+' : '−'}${formatQuantity(movement.quantity)} ${escapeHtml(movement.unit_symbol ?? '')}</strong></div>
         `).join('')}</div>` : `<div class="empty-state"><div class="empty-icon">${icon('arrows')}</div><strong>Belum ada aktivitas</strong><p>Transaksi barang masuk dan keluar akan muncul di sini.</p></div>`}
       </article>
       <article class="surface-card quick-card">
-        <div class="card-heading"><div><span class="section-kicker">AKSES CEPAT</span><h3>Langkah berikutnya</h3></div></div>
-        <button class="quick-link" type="button" data-action="add-product"><span class="quick-icon">${icon('box')}</span><span><strong>Siapkan katalog</strong><small>Tambahkan produk dan kategori</small></span>${icon('arrow')}</button>
-        <button class="quick-link" type="button" data-action="stock-in"><span class="quick-icon">${icon('plus')}</span><span><strong>Catat stok masuk</strong><small>Tambah persediaan dari pemasok</small></span>${icon('arrow')}</button>
-        <button class="quick-link" type="button" data-action="stock-out"><span class="quick-icon">${icon('arrows')}</span><span><strong>Catat stok keluar</strong><small>Perbarui stok untuk keperluan usaha</small></span>${icon('arrow')}</button>
+        <div class="card-heading"><div><span class="section-kicker">AKSES CEPAT</span><h3>Tugas harian</h3></div></div>
+        <button class="quick-link" type="button" data-action="stock-in"><span class="quick-icon">${icon('plus')}</span><span><strong>Catat stok masuk</strong><small>Tambah stok dari pembelian / pemasok</small></span>${icon('arrow')}</button>
+        <button class="quick-link" type="button" data-action="stock-out"><span class="quick-icon">${icon('arrows')}</span><span><strong>Catat stok keluar</strong><small>Kurangi stok untuk penjualan atau pemakaian</small></span>${icon('arrow')}</button>
+        <a class="quick-link" href="#/stock-opname"><span class="quick-icon">${icon('clipboard')}</span><span><strong>Hitung stok fisik</strong><small>Cocokkan jumlah barang di rak &amp; catatan</small></span>${icon('arrow')}</a>
+        <a class="quick-link" href="#/backup"><span class="quick-icon">${icon('download')}</span><span><strong>Cadangkan data</strong><small>Simpan salinan data usaha Anda</small></span>${icon('arrow')}</a>
       </article>
     </section>
   `;
@@ -245,20 +284,24 @@ export function renderProductsPage(data, params = new URLSearchParams()) {
   return `
     <div class="toolbar">
       <div><h2 class="content-title">Daftar produk</h2><p class="content-hint">Cari, filter, dan kelola barang inventaris.</p></div>
-      <div class="button-group"><button class="button button-secondary" type="button" data-action="scan-product-code">${icon('search')} Pindai kode</button><button class="button button-primary" type="button" data-action="add-product">${icon('plus')} Tambah produk</button></div>
+      <div class="button-group"><button class="button button-secondary mobile-filter-trigger" type="button" data-action="open-filter-sheet">${icon('layers')} Filter</button><button class="button button-secondary" type="button" data-action="scan-product-code">${icon('search')} Pindai kode</button><button class="button button-primary" type="button" data-action="add-product">${icon('plus')} Tambah produk</button></div>
     </div>
     <section class="surface-card list-card">
-      <div class="filter-grid product-filters">
-        <label class="search-field">${icon('search')}<input id="product-search" type="search" placeholder="Cari nama, SKU, barcode, kategori…" aria-label="Cari produk" value="${escapeHtml(initialFilters.query)}"></label>
-        <select id="product-category-filter" aria-label="Filter kategori">${categoryOptions(data.categories, initialFilters.category)}</select>
-        <select id="product-stock-filter" aria-label="Filter status stok"><option value="">Semua status stok</option><option value="empty" ${initialFilters.stock === 'empty' ? 'selected' : ''}>Stok habis</option><option value="low" ${initialFilters.stock === 'low' ? 'selected' : ''}>Stok menipis / minimum</option><option value="safe" ${initialFilters.stock === 'safe' ? 'selected' : ''}>Stok aman</option></select>
-        <select id="product-supplier-filter" aria-label="Filter supplier">${supplierOptions(data.suppliers, initialFilters.supplier)}</select>
-        <input id="product-min-price" type="number" min="0" step="any" placeholder="Harga beli min." aria-label="Harga beli minimum">
-        <input id="product-max-price" type="number" min="0" step="any" placeholder="Harga beli maks." aria-label="Harga beli maksimum">
-        <select id="product-status-filter" aria-label="Filter produk"><option value="active" ${initialFilters.status === 'active' ? 'selected' : ''}>Produk aktif</option><option value="archived" ${initialFilters.status === 'archived' ? 'selected' : ''}>Produk diarsipkan</option></select>
+      <div class="product-filters-sheet motion-reduce:transition-none" id="product-filters-sheet">
+        <span class="sheet-handle" aria-hidden="true"></span>
+        <div class="sheet-header"><strong>Filter produk</strong><button class="icon-button" type="button" data-action="close-filter-sheet" aria-label="Tutup filter">×</button></div>
+        <div class="filter-grid product-filters">
+          <label class="search-field">${icon('search')}<input id="product-search" type="search" placeholder="Cari nama, SKU, barcode, kategori…" aria-label="Cari produk" value="${escapeHtml(initialFilters.query)}"></label>
+          <select id="product-category-filter" aria-label="Filter kategori">${categoryOptions(data.categories, initialFilters.category)}</select>
+          <select id="product-stock-filter" aria-label="Filter status stok"><option value="">Semua status stok</option><option value="empty" ${initialFilters.stock === 'empty' ? 'selected' : ''}>Stok habis</option><option value="low" ${initialFilters.stock === 'low' ? 'selected' : ''}>Stok menipis / minimum</option><option value="safe" ${initialFilters.stock === 'safe' ? 'selected' : ''}>Stok aman</option></select>
+          <select id="product-supplier-filter" aria-label="Filter supplier">${supplierOptions(data.suppliers, initialFilters.supplier)}</select>
+          <input id="product-min-price" type="number" min="0" step="any" placeholder="Harga beli min." aria-label="Harga beli minimum">
+          <input id="product-max-price" type="number" min="0" step="any" placeholder="Harga beli maks." aria-label="Harga beli maksimum">
+          <select id="product-status-filter" aria-label="Filter produk"><option value="active" ${initialFilters.status === 'active' ? 'selected' : ''}>Produk aktif</option><option value="archived" ${initialFilters.status === 'archived' ? 'selected' : ''}>Produk diarsipkan</option></select>
+        </div>
       </div>
-      <div class="table-wrap"><table class="data-table"><thead><tr><th>Produk</th><th>Kategori</th><th>Stok tersedia</th><th>Stok minimum</th><th>Harga beli rata-rata</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="product-table-body">${productTableRows(data, initialFilters)}</tbody></table></div>
-      <div class="table-footer"><span id="product-result-count">${productCount} produk${initialFilters.status === 'archived' ? ' diarsipkan' : ' aktif'}</span><span>Biaya rata-rata diperbarui saat stok masuk dengan harga.</span></div>
+      <div class="table-wrap"><table class="data-table"><thead><tr><th>Produk</th><th>Kategori</th><th>Stok tersedia</th><th>Batas minimum</th><th>Harga modal</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="product-table-body">${productTableRows(data, initialFilters)}</tbody></table></div>
+      <div class="table-footer"><span id="product-result-count">${productCount} produk${initialFilters.status === 'archived' ? ' diarsipkan' : ' aktif'}</span><span>Harga modal otomatis menyesuaikan saat ada stok masuk dengan harga baru.</span></div>
     </section>
   `;
 }
@@ -276,8 +319,10 @@ export function refreshProductRows(root, data) {
   };
   const rows = root.querySelector('#product-table-body');
   if (!rows) return;
+  const prevPositions = captureFlipPositions(rows);
   const products = productRows(data, filters);
   rows.innerHTML = productTableRows(data, filters);
+  playFlipAnimation(rows, prevPositions);
   const count = root.querySelector('#product-result-count');
   if (count) count.textContent = `${products.length} produk${filters.status === 'archived' ? ' diarsipkan' : ' aktif'}`;
 }
@@ -325,8 +370,8 @@ export function renderUnitsPage(data) {
     })
     .join('');
   return `
-    <div class="toolbar"><div><h2 class="content-title">Satuan barang</h2><p class="content-hint">Konversi ditetapkan terhadap satuan dasar dan dikunci setelah digunakan.</p></div><button class="button button-primary" type="button" data-action="add-unit">${icon('plus')} Tambah satuan</button></div>
-    <section class="surface-card list-card"><div class="table-wrap"><table class="data-table"><thead><tr><th>Satuan</th><th>Konversi</th><th>Aksi</th></tr></thead><tbody>${rows || '<tr><td class="table-empty" colspan="3">Belum ada satuan. Buat satuan dasar, misalnya Pcs, Kg, atau Liter.</td></tr>'}</tbody></table></div></section>
+    <div class="toolbar"><div><h2 class="content-title">Satuan barang</h2><p class="content-hint">Contoh satuan dasar: Pcs, Kg, Liter. Anda juga bisa membuat satuan kemasan seperti 1 Dus = 12 Pcs.</p></div><div class="button-group">${data.units.length ? '' : '<button class="button button-secondary" type="button" data-action="seed-default-units">Isi satuan umum</button>'}<button class="button button-primary" type="button" data-action="add-unit">${icon('plus')} Tambah satuan</button></div></div>
+    <section class="surface-card list-card"><div class="table-wrap"><table class="data-table"><thead><tr><th>Satuan</th><th>Konversi</th><th>Aksi</th></tr></thead><tbody>${rows || '<tr><td class="table-empty" colspan="3">Belum ada satuan. Klik "Isi satuan umum" untuk langsung menambahkan Pcs, Box, Dus, Kg, dan Liter.</td></tr>'}</tbody></table></div></section>
   `;
 }
 
@@ -342,8 +387,8 @@ function movementRows(data, filters = {}) {
   if (!rows.length) {
     return `<tr><td class="table-empty" colspan="8">Belum ada pergerakan stok yang sesuai.</td></tr>`;
   }
-  return rows.map((movement) => `
-    <tr>
+  return rows.map((movement, index) => `
+    <tr ${staggerAttrs(index)}>
       <td>${formatDate(movement.transaction_date)}</td>
       <td><strong class="table-primary">${escapeHtml(movement.product_name ?? 'Produk tidak tersedia')}</strong><small class="table-secondary">${escapeHtml(movement.product_sku ?? '')}</small></td>
       <td>${movementBadge(movement)}</td>

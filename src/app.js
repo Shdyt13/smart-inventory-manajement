@@ -29,7 +29,17 @@ import { renderBackupPage } from './ui/backup-pages.js';
 import { bindBackupInteractions } from './ui/backup-interactions.js';
 import { renderAdminPage, renderLicensePage } from './ui/license-pages.js';
 import { bindLicenseInteractions } from './ui/license-interactions.js';
+import { renderShowcasePage } from './ui/showcase-page.js';
 import { icon } from './ui/icons.js';
+import {
+  animateRollingNumbers,
+  bindBeforeAfterSlider,
+  bindMagneticButtons,
+  bindSpotlight,
+  closeAnimatedDialog,
+  dismissBannerWithExit,
+  showAnimatedToast,
+} from './utils/motion.js';
 import {
   renderCategoriesPage,
   renderDashboard as renderInventoryDashboard,
@@ -41,31 +51,33 @@ import {
 import { bindInventoryInteractions } from './ui/inventory-interactions.js';
 
 const navigation = [
-  { label: 'Dashboard', route: 'dashboard', icon: 'grid' },
-  { label: 'Produk', route: 'products', icon: 'box' },
-  { label: 'Kategori', route: 'categories', icon: 'layers' },
-  { label: 'Satuan', route: 'units', icon: 'ruler' },
-  { label: 'Supplier', route: 'suppliers', icon: 'users' },
-  { label: 'Persediaan', route: 'inventory', icon: 'arrows' },
-  { label: 'Stock Opname', route: 'stock-opname', icon: 'clipboard' },
+  { label: 'Ringkasan', route: 'dashboard', icon: 'grid' },
+  { label: 'Daftar Produk', route: 'products', icon: 'box' },
+  { label: 'Stok Masuk & Keluar', route: 'inventory', icon: 'arrows' },
+  { label: 'Hitung Stok Fisik', route: 'stock-opname', icon: 'clipboard' },
   { label: 'Laporan', route: 'reports', icon: 'chart' },
-  { label: 'Backup & Restore', route: 'backup', icon: 'download' },
+  { label: 'Kategori', route: 'categories', icon: 'layers' },
+  { label: 'Satuan Barang', route: 'units', icon: 'ruler' },
+  { label: 'Pemasok (Supplier)', route: 'suppliers', icon: 'users' },
+  { label: 'Cadangkan Data', route: 'backup', icon: 'download' },
+  { label: 'Panduan & Keunggulan', route: 'showcase', icon: 'shield' },
   { label: 'Lisensi', route: 'license', icon: 'shield' },
 ];
 
 const pages = {
-  dashboard: { title: 'Dashboard', eyebrow: 'Ringkasan bisnis' },
-  products: { title: 'Produk', eyebrow: 'Kelola katalog barang' },
-  categories: { title: 'Kategori', eyebrow: 'Atur kelompok produk' },
-  units: { title: 'Satuan', eyebrow: 'Kelola satuan barang' },
-  suppliers: { title: 'Supplier', eyebrow: 'Kelola data pemasok' },
-  inventory: { title: 'Persediaan', eyebrow: 'Catat pergerakan stok' },
-  'stock-opname': { title: 'Stock Opname', eyebrow: 'Cocokkan stok fisik' },
-  reports: { title: 'Laporan', eyebrow: 'Pantau performa persediaan' },
-  backup: { title: 'Backup & Restore', eyebrow: 'Kendalikan data bisnis Anda' },
-  license: { title: 'Lisensi', eyebrow: 'Aktivasi produk' },
+  dashboard: { title: 'Ringkasan Usaha', eyebrow: 'Kondisi stok hari ini' },
+  products: { title: 'Daftar Produk', eyebrow: 'Kelola barang dagangan' },
+  categories: { title: 'Kategori Barang', eyebrow: 'Kelompokkan produk agar rapi' },
+  units: { title: 'Satuan Barang', eyebrow: 'Atur satuan seperti Pcs, Dus, Kg' },
+  suppliers: { title: 'Pemasok (Supplier)', eyebrow: 'Catatan kontak pemasok barang' },
+  inventory: { title: 'Stok Masuk & Keluar', eyebrow: 'Catat keluar masuk barang' },
+  'stock-opname': { title: 'Hitung Stok Fisik', eyebrow: 'Cocokkan stok di gudang dan catatan' },
+  reports: { title: 'Laporan Persediaan', eyebrow: 'Pantau nilai dan pergerakan stok' },
+  backup: { title: 'Cadangkan & Pulihkan Data', eyebrow: 'Amankan data usaha Anda' },
+  showcase: { title: 'Panduan & Keunggulan', eyebrow: 'Mudah dipahami untuk pemilik usaha' },
+  license: { title: 'Lisensi Aplikasi', eyebrow: 'Aktivasi produk resmi' },
   admin: { title: 'Administrator Lisensi', eyebrow: 'Dashboard pengelolaan lisensi' },
-  settings: { title: 'Pengaturan', eyebrow: 'Preferensi aplikasi' },
+  settings: { title: 'Pengaturan', eyebrow: 'Informasi & preferensi aplikasi' },
   terms: { title: 'Syarat & Ketentuan', eyebrow: 'Informasi penggunaan' },
   privacy: { title: 'Kebijakan Privasi', eyebrow: 'Perlindungan data Anda' },
 };
@@ -93,13 +105,13 @@ function renderNavigation(activeRoute) {
         <img class="brand-horizontal" src="${brandLogoDark}" alt="Gendigital.id — Solusi Aplikasi Digital">
         <img class="brand-square" src="${brandIconDark}" alt="" aria-hidden="true">
       </a>
-      <div class="workspace-label">INVENTORY WORKSPACE</div>
+      <div class="workspace-label">MENU UTAMA</div>
       <nav class="primary-nav" aria-label="Navigasi utama">${links}</nav>
       <div class="sidebar-bottom">
         <a class="nav-link ${activeRoute === 'settings' ? 'is-active' : ''}" href="#/settings" aria-label="Pengaturan" ${activeRoute === 'settings' ? 'aria-current="page"' : ''}>
           ${icon('settings')}<span>Pengaturan</span>
         </a>
-        <div class="local-status">${icon('shield')}<span><strong>Data tersimpan lokal</strong><small>Privasi Anda, kendali Anda</small></span></div>
+        <div class="local-status">${icon('shield')}<span><strong>Data aman di perangkat</strong><small>Tetap jalan tanpa internet</small></span></div>
       </div>
     </aside>
   `;
@@ -116,17 +128,19 @@ function escapeHtml(value) {
 
 function renderSettings() {
   const releaseSummary = latestReleaseInfo?.updateAvailable
-    ? `Versi ${escapeHtml(latestReleaseInfo.release.version)} tersedia${latestReleaseInfo.updateRequired ? ' (pembaruan disarankan segera)' : ''}.`
-    : 'Smart Inventory Management — Rilis Produksi MVP';
+    ? `Versi ${escapeHtml(latestReleaseInfo.release.version)} tersedia${latestReleaseInfo.updateRequired ? ' (segera perbarui)' : ''}.`
+    : 'Smart Inventory Management — Siap dipakai usaha Anda';
   return `
     <section class="surface-card settings-card">
-      <span class="section-kicker">PREFERENSI</span>
-      <h2>Pengaturan aplikasi</h2>
-      <div class="setting-row"><span><strong>Penyimpanan data</strong><small id="storage-copy">Database inventaris menggunakan IndexedDB di perangkat ini.</small></span><span class="status-pill" id="storage-status">Lokal</span></div>
-      <div class="setting-row"><span><strong>Koneksi aplikasi</strong><small id="connection-copy">Memeriksa status koneksi…</small></span><span class="status-pill" id="connection-status">Memeriksa</span></div>
-      <div class="setting-row"><span><strong>Versi aplikasi</strong><small id="app-version-copy">${releaseSummary}</small></span><div class="setting-actions"><span class="status-pill">v${APP_VERSION}</span><button class="button button-secondary" type="button" data-action="check-app-update">Periksa pembaruan</button></div></div>
-      ${isLicenseConfigured() ? '<div class="setting-row"><span><strong>Lisensi</strong><small>Kelola aktivasi dan status lisensi perangkat ini.</small></span><a class="button button-secondary" href="#/license">Buka lisensi</a></div>' : ''}
-      <div class="settings-legal"><h3>Dokumen & identitas</h3><a href="#/terms">Syarat & Ketentuan ${icon('arrow')}</a><a href="#/privacy">Kebijakan Privasi ${icon('arrow')}</a><a href="https://gendigital.id" target="_blank" rel="noreferrer">Gendigital.id — Solusi Aplikasi Digital ${icon('arrow')}</a></div>
+      <span class="section-kicker">INFORMASI APLIKASI</span>
+      <h2>Pengaturan & Status</h2>
+      <div class="setting-row"><span><strong>Penyimpanan data</strong><small id="storage-copy">Seluruh data usaha tersimpan aman langsung di perangkat ini.</small></span><span class="status-pill" id="storage-status">Di Perangkat</span></div>
+      <div class="setting-row"><span><strong>Status internet</strong><small id="connection-copy">Memeriksa koneksi…</small></span><span class="status-pill" id="connection-status">Memeriksa</span></div>
+      <div class="setting-row"><span><strong>Versi aplikasi</strong><small id="app-version-copy">${releaseSummary}</small></span><div class="setting-actions"><span class="status-pill">v${APP_VERSION}</span><button class="button button-secondary" type="button" data-action="check-app-update">Cek pembaruan</button></div></div>
+      <div class="setting-row"><span><strong>Cadangan data</strong><small>Simpan salinan data usaha Anda ke file agar aman jika ganti perangkat.</small></span><a class="button button-secondary" href="#/backup">Buka Cadangkan Data</a></div>
+      <div class="setting-row"><span><strong>Panduan penggunaan</strong><small>Lihat langkah mudah memulai dan keunggulan keamanan aplikasi.</small></span><a class="button button-secondary" href="#/showcase">Buka Panduan</a></div>
+      ${isLicenseConfigured() ? '<div class="setting-row"><span><strong>Lisensi aplikasi</strong><small>Lihat status aktif atau masukkan kode lisensi perangkat ini.</small></span><a class="button button-secondary" href="#/license">Kelola Lisensi</a></div>' : ''}
+      <div class="settings-legal"><h3>Dokumen & informasi</h3><a href="#/terms">Syarat & Ketentuan ${icon('arrow')}</a><a href="#/privacy">Kebijakan Privasi ${icon('arrow')}</a><a href="https://gendigital.id" target="_blank" rel="noreferrer">Gendigital.id — Solusi Aplikasi Digital ${icon('arrow')}</a></div>
     </section>
   `;
 }
@@ -182,6 +196,7 @@ function renderPage(route, data, params) {
   if (route === 'stock-opname') return renderStockOpnamePage(data);
   if (route === 'reports') return renderReportsPage(data, params);
   if (route === 'backup') return renderBackupPage(data);
+  if (route === 'showcase') return renderShowcasePage();
   if (route === 'license') return renderLicensePage(data);
   if (route === 'admin') return renderAdminPage(data);
   if (route === 'settings') return renderSettings();
@@ -195,11 +210,11 @@ function updateConnectionStatus() {
   const copy = document.querySelector('#connection-copy');
   if (!status || !copy) return;
   const online = navigator.onLine;
-  status.textContent = online ? 'Online' : 'Offline';
+  status.textContent = online ? 'Terhubung' : 'Offline';
   status.classList.toggle('is-offline', !online);
   copy.textContent = online
-    ? 'Aplikasi dapat menggunakan koneksi internet.'
-    : 'Aplikasi sedang berjalan tanpa koneksi internet.';
+    ? 'Perangkat terhubung ke internet.'
+    : 'Tidak ada internet — semua fitur pencatatan stok tetap bisa digunakan.';
 }
 
 const dataRoutes = new Set(['dashboard', 'products', 'categories', 'units', 'suppliers', 'inventory', 'stock-opname', 'reports', 'backup']);
@@ -216,7 +231,8 @@ let latestReleaseInfo = null;
 let releaseCheckDone = false;
 let releaseBannerDismissed = false;
 let appGlobalEventsBound = false;
-const publicLicenseRoutes = new Set(['license', 'admin', 'terms', 'privacy']);
+let storageWarningToastShown = false;
+const publicLicenseRoutes = new Set(['license', 'admin', 'terms', 'privacy', 'showcase']);
 
 function renderUpdateBanner() {
   const pwa = getPwaState();
@@ -259,15 +275,24 @@ function updateStorageIndicator(root) {
       status.textContent = `${formatBytes(estimate.usage)} (${percent}%)`;
       status.classList.toggle('is-offline', estimate.warning);
       copy.textContent = estimate.warning
-        ? `Penyimpanan hampir penuh (${formatBytes(estimate.usage)} dari ${formatBytes(estimate.quota)}). Segera buat backup.`
-        : `Database IndexedDB lokal memakai ${formatBytes(estimate.usage)} dari estimasi ${formatBytes(estimate.quota)}.`;
+        ? `Ruang penyimpanan perangkat hampir penuh (${formatBytes(estimate.usage)} dari ${formatBytes(estimate.quota)}). Segera simpan file cadangan.`
+        : `Data usaha memakai ${formatBytes(estimate.usage)} dari ruang tersedia sekitar ${formatBytes(estimate.quota)}.`;
     }
     if (estimate.warning && root) {
+      if (!storageWarningToastShown) {
+        storageWarningToastShown = true;
+        showAnimatedToast(
+          root,
+          `Perhatian: Ruang penyimpanan perangkat terpakai ${Math.round(estimate.ratio * 100)}%. Segera simpan file cadangan.`,
+          'warning',
+          6000,
+        );
+      }
       const pageBody = root.querySelector('.page-body');
       if (pageBody && !root.querySelector('.storage-warning-alert')) {
         pageBody.insertAdjacentHTML(
           'afterbegin',
-          `<aside class="backup-reminder-alert storage-warning-alert" role="alert"><span>Penyimpanan browser hampir penuh (${Math.round(estimate.ratio * 100)}%). Segera buat backup data untuk mencegah kegagalan penyimpanan.</span><a class="text-link" href="#/backup">Buka Backup & Restore ${icon('arrow')}</a></aside>`,
+          `<aside class="backup-reminder-alert storage-warning-alert" role="alert"><span>Ruang penyimpanan perangkat hampir penuh (${Math.round(estimate.ratio * 100)}%). Segera simpan file cadangan agar data usaha tetap aman.</span><a class="text-link" href="#/backup">Cadangkan Sekarang ${icon('arrow')}</a></aside>`,
         );
       }
     }
@@ -291,29 +316,50 @@ async function checkRemoteRelease(root, { notifyIfLatest = false } = {}) {
   }
 }
 
-function showAppToast(root, message) {
-  const toast = root?.querySelector('#app-toast');
-  if (!toast) return;
-  toast.textContent = message;
-  toast.classList.add('is-visible');
-  window.setTimeout(() => toast.classList.remove('is-visible'), 3500);
+function showAppToast(root, message, type = 'success') {
+  showAnimatedToast(root, message, type, 3600);
+}
+
+function closeOverlays(root) {
+  root?.querySelector('.sidebar')?.classList.remove('is-drawer-open');
+  root?.querySelector('#product-filters-sheet')?.classList.remove('is-sheet-open');
+  root?.querySelector('#drawer-backdrop')?.classList.remove('is-open');
 }
 
 function bindGlobalAppActions(root) {
   if (appGlobalEventsBound) return;
   appGlobalEventsBound = true;
   subscribePwaState(() => renderApp(document.querySelector('#app')));
+  root.addEventListener('cancel', (event) => {
+    if (event.target?.id === 'app-dialog') {
+      event.preventDefault();
+      closeAnimatedDialog(event.target);
+    }
+  }, true);
   root.addEventListener('click', (event) => {
+    if (event.target?.id === 'drawer-backdrop') {
+      closeOverlays(root);
+      return;
+    }
+    if (event.target.closest('.nav-link')) {
+      closeOverlays(root);
+    }
     const button = event.target.closest('[data-action]');
     if (!button) return;
     const action = button.dataset.action;
-    if (action === 'apply-pwa-update') {
+    if (action === 'toggle-nav-drawer') {
+      const sidebar = root.querySelector('.sidebar');
+      const backdrop = root.querySelector('#drawer-backdrop');
+      const open = sidebar?.classList.toggle('is-drawer-open');
+      backdrop?.classList.toggle('is-open', Boolean(open));
+    } else if (action === 'apply-pwa-update') {
       applyPwaUpdate();
     } else if (action === 'dismiss-pwa-update') {
-      dismissPwaUpdate();
+      dismissBannerWithExit(button.closest('.app-update-banner'), () => dismissPwaUpdate());
     } else if (action === 'dismiss-release-banner') {
-      releaseBannerDismissed = true;
-      renderApp(root);
+      dismissBannerWithExit(button.closest('.app-update-banner'), () => {
+        releaseBannerDismissed = true;
+      });
     } else if (action === 'check-app-update') {
       button.disabled = true;
       Promise.all([
@@ -379,8 +425,9 @@ export function renderApp(root) {
   root.innerHTML = `
     <div class="app-shell">
       ${renderNavigation(route)}
+      <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
       <div class="main-column">
-        <header class="topbar"><div class="breadcrumb"><span>Workspace</span><span class="breadcrumb-divider">/</span><strong>${page.title}</strong></div><div class="topbar-right"><span class="connection-indicator"><i></i> Lokal-first</span><span class="topbar-divider"></span><span class="user-avatar">G</span></div></header>
+        <header class="topbar"><div class="breadcrumb"><button class="mobile-menu-button" type="button" data-action="toggle-nav-drawer" aria-label="Buka menu navigasi">☰</button><span>Smart Inventory</span><span class="breadcrumb-divider">/</span><strong>${page.title}</strong></div><div class="topbar-right"><span class="connection-indicator"><i></i> Tersimpan di Perangkat</span><span class="topbar-divider"></span><span class="user-avatar">G</span></div></header>
         <main class="page-content">${renderUpdateBanner()}<div class="page-heading"><div><span class="section-kicker">${page.eyebrow}</span><h1>${page.title}</h1></div>${route === 'dashboard' ? `<span class="date-label">${new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' }).format(new Date())}</span>` : ''}</div>
           <div class="page-body">${initialContent}</div>
           <footer class="app-footer"><span>Dikembangkan oleh <strong>Gendigital.id</strong></span><span><a href="#/terms">Syarat & Ketentuan</a><a href="#/privacy">Kebijakan Privasi</a><a href="https://gendigital.id" target="_blank" rel="noreferrer">gendigital.id</a></span></footer>
@@ -414,6 +461,7 @@ export function renderApp(root) {
       }
       const pageBody = root.querySelector('.page-body');
       if (pageBody) pageBody.innerHTML = renderPage(route, data, params);
+      if (route === 'dashboard' && pageBody) animateRollingNumbers(pageBody);
       if (route === 'reports') refreshReportResults(root, data);
       if (!backupReminderChecked) {
         getBackupState().then((backupState) => {
@@ -429,6 +477,13 @@ export function renderApp(root) {
         }
       }
     });
+  } else if (route === 'showcase') {
+    const pageBody = root.querySelector('.page-body');
+    if (pageBody) {
+      bindBeforeAfterSlider(pageBody);
+      bindSpotlight(pageBody);
+      bindMagneticButtons(pageBody);
+    }
   } else if (route === 'license') {
     getLicensePageState().then((state) => {
       if (generation !== renderGeneration) return;
@@ -464,9 +519,9 @@ function showBackupReminder(root, state) {
   const pageBody = root.querySelector('.page-body');
   if (!pageBody || root.querySelector('.backup-reminder-alert')) return;
   const message = reminder.lastBackup
-    ? 'Jadwal backup Anda sudah jatuh tempo. Simpan salinan data terbaru di lokasi aman.'
-    : 'Anda belum membuat backup. Buat salinan data lokal untuk mengurangi risiko kehilangan data.';
-  pageBody.insertAdjacentHTML('afterbegin', `<aside class="backup-reminder-alert app-backup-reminder" role="status"><span>${message}</span><a class="text-link" href="#/backup">Buka Backup & Restore ${icon('arrow')}</a></aside>`);
+    ? 'Sudah waktunya menyimpan salinan cadangan data usaha terbaru Anda.'
+    : 'Anda belum menyimpan file cadangan data. Simpan salinan sekarang agar data usaha tetap aman.';
+  pageBody.insertAdjacentHTML('afterbegin', `<aside class="backup-reminder-alert app-backup-reminder" role="status"><span>${message}</span><a class="text-link" href="#/backup">Cadangkan Data ${icon('arrow')}</a></aside>`);
 }
 
 window.addEventListener('hashchange', () => renderApp(document.querySelector('#app')));
