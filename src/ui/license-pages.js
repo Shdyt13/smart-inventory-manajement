@@ -42,7 +42,7 @@ export function renderLicensePage(state = {}) {
     : '<div class="license-status-card"><strong>Siap digunakan</strong><span>Aplikasi sedang berjalan tanpa kunci lisensi dan seluruh fitur pencatatan stok dapat langsung dipakai.</span></div>';
   const form = state.configured
     ? `<form id="license-activate-form" class="license-form">
-        <label class="form-field"><span>Masukkan kode lisensi</span><input name="license_key" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="64" placeholder="Contoh: GDI-SI-XXXXXXXX-..." required></label>
+        <label class="form-field"><span>Masukkan kode lisensi</span><input name="license_key" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="64" placeholder="Contoh: GENDIG-2J96-BV6A" required></label>
         <p class="form-hint">Cukup masukkan kode lisensi dari Gendigital.id saat perangkat terhubung ke internet.</p>
         <button class="button button-primary" type="submit" ${state.publicKeyConfigured ? '' : 'disabled'}>Aktifkan lisensi</button>
         ${state.publicKeyConfigured ? '' : '<p class="database-error" role="alert">Pengaturan verifikasi lisensi belum lengkap. Hubungi tim dukungan Gendigital.id.</p>'}
@@ -80,12 +80,28 @@ function renderAdminLogin(state) {
 function renderLicenseRow(license) {
   const id = escapeHtml(license.id);
   const activeDevices = Number(license.active_devices ?? 0);
+  const expiryDate = dateInputValue(license.expires_at);
+  const keyDisplay = license.license_key
+    ? `<div class="license-key-box">
+        <span class="license-key-label">Kode Lisensi</span>
+        <code>${escapeHtml(license.license_key)}</code>
+        <div class="button-group">
+          <button class="button button-secondary button-small" type="button" data-action="copy-license-key" data-license-key="${escapeHtml(license.license_key)}">Salin kode</button>
+          <button class="button button-primary button-small" type="button" data-action="copy-license-message" data-customer-name="${escapeHtml(license.customer_name)}" data-license-key="${escapeHtml(license.license_key)}" data-max-devices="${Number(license.max_devices)}" data-expires-at="${escapeHtml(expiryDate)}">Salin pesan</button>
+        </div>
+      </div>`
+    : `<div class="license-key-box is-missing">
+        <span class="license-key-label">Kode Lisensi</span>
+        <small>Lisensi ini dibuat sebelum fitur penyimpanan kode aktif. Klik "Terbitkan kode baru" untuk membuat kode yang bisa dilihat dan disalin.</small>
+        <button class="button button-secondary button-small" type="button" data-action="regenerate-license-key" data-license-id="${id}">Terbitkan kode baru</button>
+      </div>`;
   return `
     <article class="license-admin-row">
       <div class="license-admin-row-heading">
         <div><strong>${escapeHtml(license.customer_name)}</strong><small>${escapeHtml(license.product_code)} · dibuat ${escapeHtml(formatDate(license.created_at))}</small></div>
         <span class="status-pill ${license.status === 'active' ? '' : 'is-offline'}">${escapeHtml(statusLabel(license.status))}</span>
       </div>
+      ${keyDisplay}
       <div class="license-admin-facts"><span>${activeDevices} / ${Number(license.max_devices)} perangkat</span><span>Kedaluwarsa: ${escapeHtml(formatDate(license.expires_at))}</span><span>Aktivasi pertama: ${escapeHtml(formatDate(license.activated_at))}</span></div>
       <form class="license-admin-edit" data-form="update-license" data-license-id="${id}">
         <label class="form-field"><span>Status</span><select name="status"><option value="active" ${license.status === 'active' ? 'selected' : ''}>Aktif</option><option value="suspended" ${license.status === 'suspended' ? 'selected' : ''}>Ditangguhkan</option></select></label>
@@ -127,8 +143,13 @@ export function renderAdminPage(state = null) {
   if (!state.loggedIn) return renderAdminLogin(state);
   const licenses = (state.licenses ?? []).map(renderLicenseRow).join('');
   const productVersions = (state.productVersions ?? []).map(renderProductVersion).join('');
-  const createdKey = state.newlyCreatedLicenseKey
-    ? `<aside class="license-created-key"><strong>Kunci lisensi baru — salin dan simpan sekarang</strong><code>${escapeHtml(state.newlyCreatedLicenseKey)}</code><p>Kunci tidak disimpan dalam teks biasa dan tidak dapat ditampilkan kembali.</p><button class="button button-secondary" type="button" data-action="dismiss-created-key">Saya sudah menyimpan kunci</button></aside>`
+  const createdInfo = typeof state.newlyCreatedLicenseKey === 'object' && state.newlyCreatedLicenseKey
+    ? state.newlyCreatedLicenseKey
+    : state.newlyCreatedLicenseKey
+      ? { license_key: state.newlyCreatedLicenseKey }
+      : null;
+  const createdKey = createdInfo?.license_key
+    ? `<aside class="license-created-key"><strong>Kode lisensi siap dikirim ke pelanggan</strong><code>${escapeHtml(createdInfo.license_key)}</code><p>Kode ini juga tersimpan terenkripsi dan dapat dilihat atau disalin kembali kapan saja pada daftar lisensi di bawah.</p><div class="button-group">${createdInfo.customer_name ? `<button class="button button-primary" type="button" data-action="copy-license-message" data-customer-name="${escapeHtml(createdInfo.customer_name)}" data-license-key="${escapeHtml(createdInfo.license_key)}" data-max-devices="${Number(createdInfo.max_devices ?? 1)}" data-expires-at="${escapeHtml(dateInputValue(createdInfo.expires_at))}">Salin pesan pelanggan</button>` : ''}<button class="button button-secondary" type="button" data-action="copy-license-key" data-license-key="${escapeHtml(createdInfo.license_key)}">Salin kode saja</button><button class="button button-secondary" type="button" data-action="dismiss-created-key">Tutup banner</button></div></aside>`
     : '';
   return `
     <section class="license-admin">
@@ -140,7 +161,7 @@ export function renderAdminPage(state = null) {
         <form id="license-create-form" class="license-admin-create-form">
           <label class="form-field"><span>Nama pelanggan</span><input name="customer_name" type="text" maxlength="160" required></label>
           <label class="form-field"><span>Batas perangkat</span><input name="max_devices" type="number" min="1" max="100" value="1" required></label>
-          <label class="form-field"><span>Kedaluwarsa (opsional)</span><input name="expires_at" type="date"></label>
+          <label class="form-field"><span>Kedaluwarsa (kosong = otomatis 1 tahun)</span><input name="expires_at" type="date"></label>
           <button class="button button-primary" type="submit">Buat kunci lisensi</button>
         </form>
       </section>

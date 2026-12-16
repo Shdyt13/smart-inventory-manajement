@@ -6,6 +6,7 @@ import {
   getLicenseActivationHistory,
   loginAdmin,
   logoutAdmin,
+  regenerateLicenseKey,
   resetLicenseDevice,
   resetLicenseDevices,
   updateLicense,
@@ -16,6 +17,38 @@ import { setButtonMorphState, showAnimatedToast, waitMs } from '../utils/motion.
 
 function showToast(root, message, error = false) {
   showAnimatedToast(root, message, error ? 'error' : 'success', 5200);
+}
+
+async function copyText(text) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const input = document.createElement('textarea');
+  input.value = text;
+  document.body.appendChild(input);
+  input.select();
+  document.execCommand('copy');
+  input.remove();
+}
+
+function buildCustomerLicenseMessage({ customerName, licenseKey, maxDevices, expiresAt }) {
+  const appUrl = window.location.origin;
+  const expiryText = expiresAt || 'Tanpa batas';
+  return [
+    `Halo ${customerName || 'Pelanggan'},`,
+    '',
+    'Berikut akses resmi *Smart Inventory Management* Anda:',
+    `Link Aplikasi: ${appUrl}`,
+    `Kode Lisensi: *${licenseKey}*`,
+    `Batas Perangkat: Maksimal ${maxDevices || 1} perangkat`,
+    `Masa Aktif s/d: ${expiryText}`,
+    '',
+    'Cara pasang:',
+    '1. Buka link di atas melalui browser HP/Laptop.',
+    '2. Tekan "Install Shortcut Aplikasi" agar aplikasi muncul di layar utama.',
+    '3. Buka shortcut aplikasi lalu masukkan kode lisensi Anda.',
+  ].join('\n');
 }
 
 function showError(root, error, fallback) {
@@ -111,6 +144,28 @@ export function bindLicenseInteractions(root, refresh) {
         refresh();
       } else if (target.dataset.action === 'dismiss-created-key') {
         dismissNewLicenseKey();
+        refresh();
+      } else if (target.dataset.action === 'copy-license-key') {
+        const key = target.dataset.licenseKey ?? '';
+        if (!key) return;
+        await copyText(key);
+        showToast(root, 'Kode lisensi berhasil disalin.');
+      } else if (target.dataset.action === 'copy-license-message') {
+        const key = target.dataset.licenseKey ?? '';
+        if (!key) return;
+        const message = buildCustomerLicenseMessage({
+          customerName: target.dataset.customerName ?? '',
+          licenseKey: key,
+          maxDevices: target.dataset.maxDevices ?? '1',
+          expiresAt: target.dataset.expiresAt ?? '',
+        });
+        await copyText(message);
+        showToast(root, 'Pesan akses pelanggan berhasil disalin dan siap dikirim.');
+      } else if (target.dataset.action === 'regenerate-license-key') {
+        if (!window.confirm('Terbitkan kode lisensi baru untuk pelanggan ini? Kode lama tidak akan bisa dipakai untuk aktivasi perangkat baru.')) return;
+        target.disabled = true;
+        await regenerateLicenseKey(target.dataset.licenseId);
+        showToast(root, 'Kode lisensi baru berhasil diterbitkan dan siap disalin.');
         refresh();
       } else if (target.dataset.action === 'reset-license-devices') {
         if (!window.confirm('Reset semua aktivasi perangkat untuk lisensi ini? Perangkat akan diminta untuk aktivasi ulang.')) return;

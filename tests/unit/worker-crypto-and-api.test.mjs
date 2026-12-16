@@ -64,9 +64,9 @@ function createMockEnv(overrides = {}) {
   };
 }
 
-test('randomLicenseKey menghasilkan format lisensi GDI-SI yang valid', () => {
+test('randomLicenseKey menghasilkan format lisensi GENDIG yang singkat dan valid', () => {
   const key = randomLicenseKey();
-  assert.match(key, /^GDI-SI-(?:[A-F0-9]{8}-){5}[A-F0-9]{8}$/);
+  assert.match(key, /^GENDIG-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
 });
 
 test('PBKDF2 hashPassword dan verifyPassword memvalidasi password dengan aman', async () => {

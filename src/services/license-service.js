@@ -1,4 +1,5 @@
 import { db } from '../db.js';
+import { getReadableDeviceLabel } from '../utils/pwa.js';
 
 const API_BASE = String(import.meta.env.VITE_LICENSE_API_URL ?? '').trim().replace(/\/+$/, '');
 const PUBLIC_KEY = String(import.meta.env.VITE_LICENSE_PUBLIC_KEY ?? '').trim();
@@ -187,7 +188,7 @@ export async function activateLicense(licenseKey) {
   if (!API_BASE) throw new LicenseApiError('Layanan lisensi belum dikonfigurasi.', { code: 'not_configured' });
   if (!PUBLIC_KEY) throw new LicenseApiError('Kunci verifikasi lisensi belum dikonfigurasi untuk aplikasi.', { code: 'public_key_missing' });
   const normalizedKey = String(licenseKey ?? '').trim().toUpperCase();
-  if (!/^GDI-SI-(?:[A-F0-9]{8}-){5}[A-F0-9]{8}$/.test(normalizedKey)) {
+  if (!/^(?:GENDIG-[A-Z0-9]{4}-[A-Z0-9]{4}|GDI-SI-(?:[A-F0-9]{8}-){5}[A-F0-9]{8})$/.test(normalizedKey)) {
     throw new LicenseApiError('Format kode lisensi tidak sesuai.', { code: 'invalid_key_format' });
   }
   const device = await getDeviceRegistration();
@@ -200,7 +201,7 @@ export async function activateLicense(licenseKey) {
       device_id: device.device_id,
       device_public_key: device.public_key,
       device_proof: proof,
-      device_label: 'Perangkat pengguna',
+      device_label: getReadableDeviceLabel(),
     },
   });
   await storeActivation(result);
@@ -368,7 +369,7 @@ export async function createLicense(values) {
     token: requireAdminSession(),
     body: values,
   });
-  newlyCreatedLicenseKey = result.license_key;
+  newlyCreatedLicenseKey = result.license ?? { license_key: result.license_key };
   return result;
 }
 
@@ -406,6 +407,16 @@ export async function resetLicenseDevices(licenseId) {
     token: requireAdminSession(),
     body: {},
   });
+}
+
+export async function regenerateLicenseKey(licenseId) {
+  const result = await apiRequest(`/admin/licenses/${encodeURIComponent(licenseId)}/regenerate-key`, {
+    method: 'POST',
+    token: requireAdminSession(),
+    body: {},
+  });
+  newlyCreatedLicenseKey = { license_key: result.license_key };
+  return result;
 }
 
 export async function resetLicenseDevice(licenseId, activationId) {

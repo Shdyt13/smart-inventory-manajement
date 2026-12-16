@@ -1,6 +1,4 @@
-import brandLogoDark from '../brand_assets/horizontal-16x9/gendigital-horizontal-dark_transparant.png';
 import brandLogoLight from '../brand_assets/horizontal-16x9/gendigital-horizontal-light_transparant.png';
-import brandIconDark from '../brand_assets/vertical-1x1/gendigital-logo-dark_transparant.png';
 import { listInventoryData } from './services/inventory-service.js';
 import { getBackupReminderStatus, getBackupState } from './services/backup-service.js';
 import {
@@ -17,7 +15,9 @@ import {
   checkForPwaUpdate,
   dismissPwaUpdate,
   getPwaState,
+  isStandaloneMode,
   subscribePwaState,
+  triggerInstallShortcut,
 } from './utils/pwa.js';
 import {
   renderReportsPage,
@@ -30,6 +30,7 @@ import { bindBackupInteractions } from './ui/backup-interactions.js';
 import { renderAdminPage, renderLicensePage } from './ui/license-pages.js';
 import { bindLicenseInteractions } from './ui/license-interactions.js';
 import { renderShowcasePage } from './ui/showcase-page.js';
+import { renderInstallPage } from './ui/install-page.js';
 import { icon } from './ui/icons.js';
 import {
   animateRollingNumbers,
@@ -38,7 +39,9 @@ import {
   bindSpotlight,
   closeAnimatedDialog,
   dismissBannerWithExit,
+  setButtonMorphState,
   showAnimatedToast,
+  waitMs,
 } from './utils/motion.js';
 import {
   renderCategoriesPage,
@@ -75,6 +78,7 @@ const pages = {
   reports: { title: 'Laporan Persediaan', eyebrow: 'Pantau nilai dan pergerakan stok' },
   backup: { title: 'Cadangkan & Pulihkan Data', eyebrow: 'Amankan data usaha Anda' },
   showcase: { title: 'Panduan & Keunggulan', eyebrow: 'Mudah dipahami untuk pemilik usaha' },
+  install: { title: 'Pasang Shortcut Aplikasi', eyebrow: 'Langkah pertama sebelum aktivasi' },
   license: { title: 'Lisensi Aplikasi', eyebrow: 'Aktivasi produk resmi' },
   admin: { title: 'Administrator Lisensi', eyebrow: 'Dashboard pengelolaan lisensi' },
   settings: { title: 'Pengaturan', eyebrow: 'Informasi & preferensi aplikasi' },
@@ -102,9 +106,12 @@ function renderNavigation(activeRoute) {
   return `
     <aside class="sidebar" aria-label="Menu navigasi">
       <div class="sidebar-top">
-        <a class="brand-lockup" href="#/dashboard" aria-label="Smart Inventory oleh Gendigital.id">
-          <img class="brand-horizontal" src="${brandLogoDark}" alt="Gendigital.id — Solusi Aplikasi Digital">
-          <img class="brand-square" src="${brandIconDark}" alt="" aria-hidden="true">
+        <a class="brand-lockup" href="#/dashboard" aria-label="Smart Inventory Management">
+          <img class="product-brand-icon" src="/icons/icon.svg" alt="" width="38" height="38">
+          <span class="product-brand-text">
+            <strong>Smart Inventory</strong>
+            <small>Manajemen Persediaan</small>
+          </span>
         </a>
         <button class="drawer-close-button" type="button" data-action="close-overlays" aria-label="Tutup menu">×</button>
       </div>
@@ -256,7 +263,10 @@ let releaseCheckDone = false;
 let releaseBannerDismissed = false;
 let appGlobalEventsBound = false;
 let storageWarningToastShown = false;
-const publicLicenseRoutes = new Set(['license', 'admin', 'terms', 'privacy', 'showcase']);
+let installStepBypassed = false;
+let showInstallManualHelp = false;
+const publicLicenseRoutes = new Set(['install', 'license', 'admin', 'terms', 'privacy', 'showcase']);
+const installBypassRoutes = new Set(['install', 'admin', 'terms', 'privacy']);
 
 function renderUpdateBanner() {
   const pwa = getPwaState();
@@ -373,6 +383,32 @@ function bindGlobalAppActions(root) {
     const action = button.dataset.action;
     if (action === 'close-overlays') {
       closeOverlays(root);
+    } else if (action === 'install-shortcut') {
+      setButtonMorphState(button, 'loading', 'Memasang shortcut…');
+      triggerInstallShortcut().then(async (result) => {
+        if (result.outcome === 'accepted') {
+          setButtonMorphState(button, 'success', 'Shortcut terpasang');
+          await waitMs(700);
+          showAnimatedToast(root, 'Shortcut Smart Inventory berhasil terpasang di perangkat Anda.');
+          renderApp(root);
+        } else if (result.outcome === 'manual') {
+          setButtonMorphState(button, 'idle');
+          showInstallManualHelp = true;
+          const helpBox = root.querySelector('#install-manual-help');
+          if (helpBox) helpBox.hidden = false;
+          showAnimatedToast(root, 'Ikuti 2 langkah singkat di bawah untuk memasang shortcut di perangkat ini.', 'warning', 5200);
+        } else {
+          setButtonMorphState(button, 'idle');
+          showAnimatedToast(root, 'Pemasangan shortcut dibatalkan. Anda bisa mencoba lagi kapan saja.', 'warning', 4200);
+        }
+      }).catch(() => {
+        setButtonMorphState(button, 'idle');
+        showInstallManualHelp = true;
+        renderApp(root);
+      });
+    } else if (action === 'continue-to-license') {
+      installStepBypassed = true;
+      window.location.hash = '#/license';
     } else if (action === 'toggle-nav-drawer') {
       const sidebar = root.querySelector('.sidebar');
       const backdrop = root.querySelector('#drawer-backdrop');
@@ -420,8 +456,40 @@ function markLicenseAccess(access) {
 export function renderApp(root) {
   if (!root) throw new Error('Elemen aplikasi #app tidak ditemukan.');
   const { route: requestedRoute } = routeFromHash();
+  if (
+    isLicenseConfigured()
+    && !isStandaloneMode()
+    && !installStepBypassed
+    && !licenseAccessReady
+    && !installBypassRoutes.has(requestedRoute)
+  ) {
+    window.location.hash = '#/install';
+    return;
+  }
+  if (requestedRoute === 'install') {
+    bindGlobalAppActions(root);
+    root.innerHTML = `
+      <div class="install-standalone-wrap">
+        ${renderUpdateBanner()}
+        ${renderInstallPage(getPwaState(), { showManualHelp: showInstallManualHelp })}
+        <div id="app-toast" class="app-toast" role="status" aria-live="polite"></div>
+      </div>
+    `;
+    return;
+  }
   if (isLicenseConfigured() && !licenseAccessReady && !publicLicenseRoutes.has(requestedRoute)) {
-    root.innerHTML = '<div class="page-loading" role="status">Memeriksa aktivasi lisensi…</div>';
+    root.innerHTML = `
+      <div class="boot-splash" role="status">
+        <div class="boot-splash-inner">
+          <div class="boot-logo-wrap">
+            <img src="/icons/icon.svg" alt="Smart Inventory" width="88" height="88" />
+          </div>
+          <p class="boot-title">Smart Inventory Management</p>
+          <p class="boot-sub">Memeriksa aktivasi lisensi…</p>
+          <div class="boot-bar" aria-hidden="true"><i></i></div>
+        </div>
+      </div>
+    `;
     if (!licenseGatePromise) {
       licenseGatePromise = getLicenseAccess().then((access) => {
         licenseGatePromise = null;
@@ -448,22 +516,54 @@ export function renderApp(root) {
     ? '<div class="page-loading" role="status">Memuat data inventaris lokal…</div>'
     : renderPage(route, null, params);
 
-  root.innerHTML = `
-    <div class="app-shell">
-      ${renderNavigation(route)}
-      <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
-      <div class="main-column">
-        <header class="topbar"><div class="breadcrumb"><button class="mobile-menu-button" type="button" data-action="toggle-nav-drawer" aria-label="Buka menu navigasi">☰</button><span>Smart Inventory</span><span class="breadcrumb-divider">/</span><strong>${page.title}</strong></div><div class="topbar-right"><span class="connection-indicator"><i></i> Tersimpan di Perangkat</span><span class="topbar-divider"></span><span class="user-avatar">G</span></div></header>
-        <main class="page-content">${renderUpdateBanner()}<div class="page-heading"><div><span class="section-kicker">${page.eyebrow}</span><h1>${page.title}</h1></div>${route === 'dashboard' ? `<span class="date-label">${new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' }).format(new Date())}</span>` : ''}</div>
+  if (route === 'admin') {
+    root.innerHTML = `
+      <div class="admin-portal-shell">
+        <header class="admin-portal-topbar">
+          <div class="admin-portal-topbar-inner">
+            <a class="admin-portal-brand" href="#/admin" aria-label="Portal Administrator Lisensi Smart Inventory">
+              <img class="admin-portal-icon" src="/icons/smart-inventory.svg" alt="" width="36" height="36">
+              <span>
+                <strong>Portal Administrator Lisensi</strong>
+                <small>Smart Inventory Management · Gendigital.id</small>
+              </span>
+            </a>
+            <div class="admin-portal-actions">
+              <span class="admin-portal-badge">${icon('shield')} Panel Admin</span>
+              <a class="button admin-portal-app-link" href="#/dashboard">Buka Aplikasi</a>
+            </div>
+          </div>
+        </header>
+        <main class="admin-portal-main">
+          ${renderUpdateBanner()}
           <div class="page-body">${initialContent}</div>
-          <footer class="app-footer"><span>Dikembangkan oleh <strong>Gendigital.id</strong></span><span><a href="#/terms">Syarat & Ketentuan</a><a href="#/privacy">Kebijakan Privasi</a><a href="https://gendigital.id" target="_blank" rel="noreferrer">gendigital.id</a></span></footer>
+          <footer class="admin-portal-footer">
+            <span>Dikembangkan oleh <strong>Gendigital.id</strong> · Portal Khusus Pengelolaan Lisensi</span>
+            <a href="https://gendigital.id" target="_blank" rel="noreferrer">gendigital.id</a>
+          </footer>
         </main>
+        <dialog id="app-dialog" class="app-dialog"><div class="dialog-content"></div></dialog>
+        <div id="app-toast" class="app-toast" role="status" aria-live="polite"></div>
       </div>
-      <dialog id="app-dialog" class="app-dialog"><div class="dialog-content"></div></dialog>
-      <div id="app-toast" class="app-toast" role="status" aria-live="polite"></div>
-      ${renderMobileBottomNav(route)}
-    </div>
-  `;
+    `;
+  } else {
+    root.innerHTML = `
+      <div class="app-shell">
+        ${renderNavigation(route)}
+        <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
+        <div class="main-column">
+          <header class="topbar"><div class="breadcrumb"><button class="mobile-menu-button" type="button" data-action="toggle-nav-drawer" aria-label="Buka menu navigasi">☰</button><span>Smart Inventory</span><span class="breadcrumb-divider">/</span><strong>${page.title}</strong></div><div class="topbar-right"><span class="connection-indicator"><i></i> Tersimpan di Perangkat</span><span class="topbar-divider"></span><span class="user-avatar" title="Smart Inventory Management"><img src="/icons/smart-inventory.svg" alt="Smart Inventory" width="28" height="28"></span></div></header>
+          <main class="page-content">${renderUpdateBanner()}<div class="page-heading"><div><span class="section-kicker">${page.eyebrow}</span><h1>${page.title}</h1></div>${route === 'dashboard' ? `<span class="date-label">${new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' }).format(new Date())}</span>` : ''}</div>
+            <div class="page-body">${initialContent}</div>
+            <footer class="app-footer"><span>Dikembangkan oleh <strong>Gendigital.id</strong></span><span><a href="#/terms">Syarat & Ketentuan</a><a href="#/privacy">Kebijakan Privasi</a><a href="https://gendigital.id" target="_blank" rel="noreferrer">gendigital.id</a></span></footer>
+          </main>
+        </div>
+        <dialog id="app-dialog" class="app-dialog"><div class="dialog-content"></div></dialog>
+        <div id="app-toast" class="app-toast" role="status" aria-live="polite"></div>
+        ${renderMobileBottomNav(route)}
+      </div>
+    `;
+  }
 
   updateConnectionStatus();
   updateStorageIndicator(root);

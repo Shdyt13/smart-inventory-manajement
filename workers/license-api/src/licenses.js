@@ -1,7 +1,7 @@
 import { sha256Hex, signLicenseToken, verifyDeviceProof, verifyLicenseToken } from './crypto.js';
 
 const DEVICE_ID_PATTERN = /^[a-f0-9]{64}$/i;
-const LICENSE_KEY_PATTERN = /^GDI-SI-(?:[A-F0-9]{8}-){5}[A-F0-9]{8}$/;
+const LICENSE_KEY_PATTERN = /^(?:GENDIG-[A-Z0-9]{4}-[A-Z0-9]{4}|GDI-SI-(?:[A-F0-9]{8}-){5}[A-F0-9]{8})$/;
 
 export class LicenseError extends Error {
   constructor(code, message, status = 400) {

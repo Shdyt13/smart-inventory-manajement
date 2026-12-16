@@ -1,4 +1,6 @@
 import {
+  decryptVaultText,
+  encryptVaultText,
   hashPassword,
   randomLicenseKey,
   sha256Hex,
@@ -9,10 +11,16 @@ import {
 import { LicenseError } from './licenses.js';
 
 const SESSION_SECONDS = 4 * 60 * 60;
-const PASSWORD_ITERATIONS_MIN = 310000;
+const PASSWORD_ITERATIONS_MIN = 100000;
 
 function assert(condition, code, message, status = 400) {
   if (!condition) throw new LicenseError(code, message, status);
+}
+
+function defaultOneYearExpiry() {
+  const date = new Date();
+  date.setUTCFullYear(date.getUTCFullYear() + 1);
+  return `${date.toISOString().slice(0, 10)}T23:59:59.999Z`;
 }
 
 function parseExpiry(value) {
@@ -134,7 +142,7 @@ export async function listLicenses(admin, env) {
   const result = await env.DB.prepare(`
     SELECT
       l.id, l.product_code, l.customer_name, l.status, l.max_devices,
-      l.activated_at, l.expires_at, l.created_at,
+      l.activated_at, l.expires_at, l.created_at, l.license_key_encrypted,
       COALESCE(SUM(CASE WHEN a.status = 'active' THEN 1 ELSE 0 END), 0) AS active_devices
     FROM licenses AS l
     LEFT JOIN license_activations AS a ON a.license_id = l.id
@@ -142,7 +150,11 @@ export async function listLicenses(admin, env) {
     ORDER BY l.created_at DESC
     LIMIT 500
   `).all();
-  return { licenses: result.results ?? [], admin: { username: admin.username, role: admin.role } };
+  const licenses = await Promise.all((result.results ?? []).map(async ({ license_key_encrypted, ...row }) => ({
+    ...row,
+    license_key: await decryptVaultText(license_key_encrypted, env.ADMIN_SESSION_SECRET),
+  })));
+  return { licenses, admin: { username: admin.username, role: admin.role } };
 }
 
 export async function createLicense(request, admin, env) {
@@ -150,16 +162,20 @@ export async function createLicense(request, admin, env) {
   const customerName = typeof body.customer_name === 'string' ? body.customer_name.trim() : '';
   assert(customerName.length >= 1 && customerName.length <= 160, 'invalid_customer', 'Nama pelanggan wajib diisi (maksimal 160 karakter).');
   const maxDevices = validateMaxDevices(body.max_devices ?? 1);
-  const expiresAt = parseExpiry(body.expires_at);
+  const expiresAt = (body.expires_at === null || body.expires_at === undefined || body.expires_at === '')
+    ? defaultOneYearExpiry()
+    : parseExpiry(body.expires_at);
   const licenseKey = randomLicenseKey();
   const licenseId = crypto.randomUUID();
   const createdAt = new Date().toISOString();
+  const encryptedKey = await encryptVaultText(licenseKey, env.ADMIN_SESSION_SECRET);
   await env.DB.prepare(`
-    INSERT INTO licenses (id, license_key_hash, product_code, customer_name, status, max_devices, expires_at, created_at)
-    VALUES (?, ?, ?, ?, 'active', ?, ?, ?)
+    INSERT INTO licenses (id, license_key_hash, license_key_encrypted, product_code, customer_name, status, max_devices, expires_at, created_at)
+    VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?)
   `).bind(
     licenseId,
     await sha256Hex(licenseKey),
+    encryptedKey,
     env.PRODUCT_CODE ?? 'smart-inventory',
     customerName,
     maxDevices,
@@ -175,9 +191,21 @@ export async function createLicense(request, admin, env) {
       max_devices: maxDevices,
       expires_at: expiresAt,
       created_at: createdAt,
+      license_key: licenseKey,
     },
     license_key: licenseKey,
   };
+}
+
+export async function regenerateLicenseKey(licenseId, admin, env) {
+  const license = await env.DB.prepare('SELECT id FROM licenses WHERE id = ?').bind(licenseId).first();
+  assert(license, 'license_not_found', 'Lisensi tidak ditemukan.', 404);
+  const licenseKey = randomLicenseKey();
+  const encryptedKey = await encryptVaultText(licenseKey, env.ADMIN_SESSION_SECRET);
+  await env.DB.prepare('UPDATE licenses SET license_key_hash = ?, license_key_encrypted = ? WHERE id = ?')
+    .bind(await sha256Hex(licenseKey), encryptedKey, licenseId).run();
+  await writeAudit(env.DB, admin.id, 'license.key_regenerated', licenseId);
+  return { license_key: licenseKey };
 }
 
 export async function updateLicense(request, licenseId, admin, env) {

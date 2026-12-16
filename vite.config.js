@@ -18,9 +18,16 @@ export default defineConfig({
   plugins: [
     tailwindcss(),
     VitePWA({
-      registerType: 'prompt',
-      includeAssets: ['icons/icon-192.png', 'icons/icon-512.png'],
+      registerType: 'autoUpdate',
+      includeAssets: [
+        'icons/smart-inventory.svg',
+        'icons/smart-inventory-192.png',
+        'icons/smart-inventory-512.png',
+        'icons/smart-inventory-maskable-512.png',
+        'icons/smart-inventory-apple-180.png',
+      ],
       manifest: {
+        id: '/',
         name: 'Smart Inventory Management',
         short_name: 'Smart Inventory',
         description: 'Kelola persediaan bisnis secara praktis dan lokal.',
@@ -28,21 +35,38 @@ export default defineConfig({
         theme_color: '#0b1844',
         background_color: '#f5f7fb',
         display: 'standalone',
+        scope: '/',
         start_url: '/',
         icons: [
           {
-            src: '/icons/icon-192.png',
+            src: '/icons/smart-inventory-192.png',
             sizes: '192x192',
             type: 'image/png',
+            purpose: 'any',
           },
           {
-            src: '/icons/icon-512.png',
+            src: '/icons/smart-inventory-512.png',
             sizes: '512x512',
             type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: '/icons/smart-inventory-maskable-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
+          },
+          {
+            src: '/icons/smart-inventory.svg',
+            sizes: 'any',
+            type: 'image/svg+xml',
+            purpose: 'any',
           },
         ],
       },
       workbox: {
+        skipWaiting: true,
+        clientsClaim: true,
         cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest,woff2}'],
         maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,

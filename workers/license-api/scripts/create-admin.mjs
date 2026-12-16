@@ -7,7 +7,7 @@ if (!/^[a-zA-Z0-9._-]{3,48}$/.test(username)) {
 } else {
   const password = randomBytes(24).toString('base64url');
   const salt = randomBytes(16).toString('hex');
-  const iterations = 310000;
+  const iterations = 100000;
   const hash = pbkdf2Sync(password, Buffer.from(salt, 'hex'), iterations, 32, 'sha256').toString('hex');
   const quote = (value) => `'${value.replace(/'/g, "''")}'`;
   const sql = `INSERT INTO admin_users (id, username, password_hash, password_salt, password_iterations, role, status, created_at) VALUES (${quote(randomUUID())}, ${quote(username)}, ${quote(hash)}, ${quote(salt)}, ${iterations}, 'owner', 'active', '${new Date().toISOString()}');`;

@@ -233,7 +233,7 @@ export function renderDashboard(data) {
           <button class="button button-secondary" type="button" data-action="stock-in">${icon('arrows')} Catat stok masuk</button>
         </div>
       </div>
-      <div class="welcome-mark" aria-hidden="true"><div class="mark-box mark-a"></div><div class="mark-box mark-b"></div><div class="mark-box mark-c"></div><span>G</span></div>
+      <div class="welcome-mark" aria-hidden="true"><img class="welcome-product-mark" src="/icons/icon.svg" alt="" width="144" height="144"></div>
     </section>
     ${onboardingCard}
     <section class="metrics-grid" aria-label="Ringkasan inventaris">

@@ -6,6 +6,7 @@ import {
   listLicenses,
   listProductVersions,
   loginAdmin,
+  regenerateLicenseKey,
   requireAdmin,
   resetLicenseDevice,
   resetLicenseDevices,
@@ -118,7 +119,7 @@ async function routeRequest(request, env) {
     return jsonResponse(await updateProductVersion(request, versionMatch[1], admin, env));
   }
 
-  const licenseMatch = path.match(/^\/api\/v1\/admin\/licenses\/([0-9a-f-]{36})(?:\/(reset-devices|activations|devices\/[0-9a-f-]{36}\/reset))?$/i);
+  const licenseMatch = path.match(/^\/api\/v1\/admin\/licenses\/([0-9a-f-]{36})(?:\/(reset-devices|regenerate-key|activations|devices\/[0-9a-f-]{36}\/reset))?$/i);
   if (!licenseMatch) {
     return jsonResponse({ error: { code: 'not_found', message: 'Endpoint tidak ditemukan.' } }, 404);
   }
@@ -128,6 +129,9 @@ async function routeRequest(request, env) {
   }
   if (action === 'reset-devices' && request.method === 'POST') {
     return jsonResponse(await resetLicenseDevices(licenseId, admin, env));
+  }
+  if (action === 'regenerate-key' && request.method === 'POST') {
+    return jsonResponse(await regenerateLicenseKey(licenseId, admin, env));
   }
   const deviceReset = action?.match(/^devices\/([0-9a-f-]{36})\/reset$/i);
   if (deviceReset && request.method === 'POST') {

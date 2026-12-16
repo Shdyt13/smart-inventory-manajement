@@ -158,6 +158,40 @@ export function randomHex(byteLength) {
 }
 
 export function randomLicenseKey() {
-  const value = randomHex(24).toUpperCase();
-  return `GDI-SI-${value.match(/.{8}/g).join('-')}`;
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  let code = '';
+  for (const byte of bytes) code += alphabet[byte % alphabet.length];
+  return `GENDIG-${code.slice(0, 4)}-${code.slice(4, 8)}`;
+}
+
+async function deriveVaultKey(secret, usage) {
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(`vault:${secret}`));
+  return crypto.subtle.importKey('raw', digest, { name: 'AES-GCM', length: 256 }, false, [usage]);
+}
+
+export async function encryptVaultText(plaintext, secret) {
+  if (!secret || secret.length < 32) return null;
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveVaultKey(secret, 'encrypt');
+  const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoder.encode(plaintext)));
+  const combined = new Uint8Array(iv.length + cipher.length);
+  combined.set(iv, 0);
+  combined.set(cipher, iv.length);
+  return `v1:${bytesToBase64Url(combined)}`;
+}
+
+export async function decryptVaultText(encoded, secret) {
+  try {
+    if (!encoded || !secret || secret.length < 32 || !String(encoded).startsWith('v1:')) return null;
+    const raw = base64ToBytes(String(encoded).slice(3));
+    if (raw.length <= 12) return null;
+    const iv = raw.slice(0, 12);
+    const cipher = raw.slice(12);
+    const key = await deriveVaultKey(secret, 'decrypt');
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipher);
+    return new TextDecoder().decode(plain);
+  } catch {
+    return null;
+  }
 }
